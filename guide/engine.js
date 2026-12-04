@@ -1,4 +1,4 @@
-/* Travel Companion 1.2: trip guide engine.
+/* Travel Companion 1.3: trip guide engine.
    - Trips live in Supabase: created in the app or imported from a backup file.
    - The admin signs in and can do everything. A travel companion opens a personal link, enters a password,
      and can change the day plan and the catalogue of the trips they were added to, and read the bookings.

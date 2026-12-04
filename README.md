@@ -39,7 +39,7 @@ If the admin added you to a trip, **Guides** appears in the ribbon of your perso
 
 - **Plan:** mark each destination Undecided, Wishlist, Visited or Not interested; create a personal link per friend under **Share with friends**; see who picked what on every destination.
 - **Guides:** create a trip from a destination in Plan (**Create travel guide**) or with **+ New trip**; draft the catalogue by pasting a prompt into ChatGPT or Claude and pasting the answer back; add bookings; fill in **Good to know** (currency, plugs, entry rules and other practical facts); tick off the travel **Checklist**; export the whole guide as a Word document or PDF; add travel companions and download a backup under **Trip ⚙**. See `guide/NEW-TRIP.md` and `guide/CHATGPT-PROMPT.md`.
-- **Flights:** a private flight log with a world map (airports sized by use, routes as curved lines) and statistics for distance, time in the air and an estimated CO₂e share.
+- **Flights:** a private flight log with a world map (airports sized by use, routes as curved lines) and statistics for distance, time in the air and an estimated CO₂e share; a hand-ticked list of countries visited; and a share card, a picture with the headline numbers and nothing else.
 
 ## Where data is stored
 
@@ -47,7 +47,7 @@ The site itself is static files and contains no personal data. Data lives in one
 
 - **Plan:** the wishlist, the personal links and each friend's picks, reachable only through database functions that check the admin's sign-in or the friend's link.
 - **Guides:** trips, plans and bookings, readable and writable only by the admin, and by a travel companion through database functions that check their link, their password and the trip.
-- **Flights:** the flight log, readable and writable only by the admin.
+- **Flights:** the flight log and the list of countries visited, readable and writable only by the admin.
 
 Filter choices and a copy of opened trips for offline use are kept in the browser on the device you use.
 

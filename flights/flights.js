@@ -59,6 +59,7 @@ const routeKey = f => [f.from_code, f.to_code].sort().join(' – ');
 
 // ---------- sign-in ----------
 let sb = null, uid = null, email = '', flights = [], loaded = false, view = 'log', query = '', lmap = null;
+let visited = new Set(), visitedOk = true, cq = '';   // countries you have been to: your own list, never filled in from flights
 const okCfg = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(CFG.supabaseUrl || '') && !!CFG.supabaseKey && !/^sb_secret_/.test(CFG.supabaseKey);
 if (okCfg && window.supabase && window.supabase.createClient) {
   try { sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey); sb.auth.onAuthStateChange((ev, s) => { setTimeout(() => onAuth(s), 0); }); } catch (e) { sb = null; }
@@ -92,7 +93,10 @@ async function load() {
     if (a.data !== true) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = '<div class="warnbox">This account has no access to the flight log.</div>'; renderAcct(); return; }
     const { data, error } = await sb.from('flights').select('*').order('date', { ascending: false }).order('created_at', { ascending: false });
     if (error) { $('view').innerHTML = `<div class="warnbox">${/42P01|PGRST205/.test(error.code || '') ? 'The database has no flights table yet: run setup.sql again in Supabase.' : 'Could not load the flights (' + esc(error.code || 'error') + ').'}</div>`; renderAcct(); return; }
-    flights = data || []; loaded = true; render();
+    flights = data || [];
+    const vc = await sb.from('visited_countries').select('code');
+    visitedOk = !vc.error; visited = new Set((vc.data || []).map(r => r.code).filter(c => countries().by[c]));
+    loaded = true; render();
   } catch (e) { $('view').innerHTML = '<div class="warnbox">Could not reach the database. The flight log needs a connection.</div>'; renderAcct(); }
 }
 const sorted = () => flights.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.created_at || '').localeCompare(String(a.created_at || '')));
@@ -103,7 +107,7 @@ function clean(v) {   // what is sent to the database
 }
 
 // ---------- screens ----------
-function tabList() { const n = flights.filter(f => f.date === UNKNOWN || !f.aircraft || f.aircraft_guess).length; return [['log', 'Log'], ['map', 'Map'], ['stats', 'Stats'], ['miles', 'Milestones'], ['todo', `To complete <span class="cnt">${n}</span>`]]; }
+function tabList() { const n = flights.filter(f => f.date === UNKNOWN || !f.aircraft || f.aircraft_guess).length; return [['log', 'Log'], ['map', 'Map'], ['countries', 'Countries'], ['stats', 'Stats'], ['miles', 'Milestones'], ['todo', `To complete <span class="cnt">${n}</span>`]]; }
 function render() {
   if (lmap) { try { lmap.remove(); } catch (e) { } lmap = null; }
   renderAcct();
@@ -113,7 +117,7 @@ function render() {
   $('sub').textContent = flights.length + (flights.length === 1 ? ' flight' : ' flights');
   $('tabs').innerHTML = tabList().map(([v, l]) => `<button class="tab" role="tab" aria-selected="${view === v}" data-v="${v}">${l}</button>`).join('');
   $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; render(); window.scrollTo({ top: 0 }); });
-  $('view').innerHTML = view === 'map' ? renderMap() : view === 'stats' ? renderStats() : view === 'miles' ? renderMiles() : view === 'todo' ? renderTodo() : renderLog();
+  $('view').innerHTML = view === 'map' ? renderMap() : view === 'countries' ? renderCountries() : view === 'stats' ? renderStats() : view === 'miles' ? renderMiles() : view === 'todo' ? renderTodo() : renderLog();
   bind(); if (view === 'map') mountMap();
 }
 const rowHtml = f => `<div class="frow" data-id="${esc(f.id)}"><h3><span class="code">${esc(f.from_code)} → ${esc(f.to_code)}</span> · ${esc(f.airline || 'Airline not set')}</h3><button class="linkbtn" data-edit="${esc(f.id)}">Edit ✎</button>
@@ -136,7 +140,7 @@ function renderStats() {
   if (!flights.length) return '<div class="empty">Statistics appear once the log has flights.</div>';
   const s = stats(), A = airports(), nm = c => (A[c] ? (A[c].city || A[c].name) + ' ' : '') + '(' + c + ')', fl = f => `${f.from_code} → ${f.to_code}, ${fmtN(f.distance_km)} km`;
   const biz = flights.filter(f => f.cabin && f.cabin !== 'economy').length;
-  return `<div class="kpis">
+  return `<p class="linkrow"><button class="btn primary" id="shareCard">Share card</button></p><div class="kpis">
       <div class="kpi"><b>${fmtN(s.n)}</b><span>flights</span></div>
       <div class="kpi"><b>${fmtN(s.km)} km</b><span>flown · ${(s.km / 40075).toFixed(1)} times around the Earth · ${Math.round(s.km / 3844)}% of the way to the Moon</span></div>
       <div class="kpi"><b>${fmtN(s.hours)} h</b><span>in the air, about ${(s.hours / 24).toFixed(1)} days (estimated from distance)</span></div>
@@ -250,9 +254,110 @@ function backup() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'flight-log-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   toast('Backup downloaded');
 }
+// ---------- countries visited ----------
+// Your own list, ticked by hand: a country reached by car or on foot counts, and a flight never ticks one for you.
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+const CONT = [['EU', 'Europe'], ['AS', 'Asia'], ['AF', 'Africa'], ['NA', 'North America'], ['SA', 'South America'], ['OC', 'Oceania']];
+let CL = null;
+function countries() {
+  if (!CL) { CL = { list: [], by: {} }; String(window.COUNTRIES || '').split('\n').forEach(l => { const p = l.split('|'); if (p.length === 3 && /^[A-Z]{2}$/.test(p[0])) { const c = { code: p[0], name: p[1], cont: p[2] }; CL.list.push(c); CL.by[c.code] = c; } }); }
+  return CL;
+}
+// Countries your flights started or ended in that are not ticked yet: offered as a suggestion only.
+function suggested() {
+  const A = airports(), C = countries(), hide = new Set(Array.isArray(lsGet('cc-hide')) ? lsGet('cc-hide') : []), out = new Set();
+  flights.forEach(f => [f.from_code, f.to_code].forEach(c => { const cc = A[c] && A[c].cc; if (cc && C.by[cc] && !visited.has(cc) && !hide.has(cc)) out.add(cc); }));
+  return [...out].sort((a, b) => C.by[a].name.localeCompare(C.by[b].name));
+}
+function countryLists() {
+  const C = countries(), q = cq.trim().toLowerCase();
+  return CONT.map(([k, label]) => {
+    const all = C.list.filter(c => c.cont === k), rows = all.filter(c => !q || c.name.toLowerCase().includes(q)); if (!rows.length) return '';
+    return `<div class="info"><h3>${label} <span style="font-weight:400;font-size:13px;color:var(--muted)">${all.filter(c => visited.has(c.code)).length} visited</span></h3><div class="ccgrid">${rows.map(c => `<label class="cc${visited.has(c.code) ? ' on' : ''}"><input type="checkbox" data-cc="${c.code}" ${visited.has(c.code) ? 'checked' : ''}><span>${esc(c.name)}</span></label>`).join('')}</div></div>`;
+  }).join('') || '<div class="empty">No country matches.</div>';
+}
+function renderCountries() {
+  if (!visitedOk) return '<div class="warnbox">The database needs one update before countries can be saved: run setup.sql again in Supabase (see START-HERE.md).</div>';
+  const C = countries(), sg = suggested();
+  return `<p class="linkrow"><button class="btn primary" id="shareCard">Share card</button></p>
+    <div class="kpis"><div class="kpi"><b id="ccCount">${visited.size}</b><span>${visited.size === 1 ? 'country' : 'countries'} visited</span></div></div>
+    ${sg.length ? `<div class="info" id="ccSugg"><h3>From your flights</h3><p>Your flights started or ended in ${sg.length === 1 ? 'a country that is' : sg.length + ' countries that are'} not ticked: ${esc(sg.map(c => C.by[c].name).join(', '))}.</p><p class="linkrow"><button class="btn sm primary" id="ccAll">Add ${sg.length === 1 ? 'it' : 'them all'}</button><button class="btn sm" id="ccHide">Do not suggest these</button></p></div>` : ''}
+    <label class="fld">Search a country<input id="cq" type="search" value="${esc(cq)}" placeholder="Vatican City"></label>
+    <div id="cclist">${countryLists()}</div>
+    <p class="asof">The list has the 193 member states of the United Nations plus Vatican City and Palestine. Tick the countries you have been to, however you got there.</p>`;
+}
+function bindCountries() { $('view').querySelectorAll('[data-cc]').forEach(b => b.onchange = () => setVisited([b.dataset.cc], b.checked)); }
+async function setVisited(codes, on) {
+  const C = countries(); codes = codes.filter(c => C.by[c] && visited.has(c) !== on); if (!codes.length) return;
+  codes.forEach(c => on ? visited.add(c) : visited.delete(c)); render();
+  try {
+    const r = on ? await sb.from('visited_countries').insert(codes.map(code => ({ code }))) : await sb.from('visited_countries').delete().eq('code', codes[0]);
+    if (r.error) throw new Error(r.error.code || 'error');
+    toast(on ? (codes.length === 1 ? C.by[codes[0]].name + ' added' : codes.length + ' countries added') : C.by[codes[0]].name + ' removed');
+  } catch (e) { codes.forEach(c => on ? visited.delete(c) : visited.add(c)); render(); toast('Could not save. Are you offline?'); }
+}
+
+// ---------- share card: a picture with the headline numbers, drawn on this device ----------
+const ART = {
+  countries: '<circle cx="38" cy="40" r="28" fill="#FAC775"/><path d="M22 30c6-6 14-4 16 2s-4 8-2 14-6 8-12 4-6-14-2-20z" fill="#BA7517"/><path d="M46 26c6-2 12 2 14 8s-2 12-8 12-8-6-8-10 0-8 2-10z" fill="#BA7517"/><path d="M40 56c4-2 8 0 8 4s-6 6-10 4-2-6 2-8z" fill="#BA7517"/><path d="M28 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill="#993C1D"/><path d="M54 22c-3 0-5.5 2.4-5.5 5.5 0 4 5.5 9.5 5.5 9.5s5.5-5.5 5.5-9.5c0-3.1-2.5-5.5-5.5-5.5z" fill="#993C1D"/><circle cx="28" cy="21" r="2.5" fill="#fff"/><circle cx="54" cy="27.5" r="2" fill="#fff"/>',
+  flights: '<path d="M8 58C20 34 40 26 62 24" fill="none" stroke="#EF9F27" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round"/><circle cx="8" cy="58" r="4" fill="#BA7517"/><ellipse cx="24" cy="18" rx="10" ry="4" fill="#FAC775"/><ellipse cx="32" cy="15" rx="7" ry="4" fill="#FAC775"/><g transform="translate(54 24) rotate(-12)"><path d="M-16 -3h22c4 0 8 1.5 8 3s-4 3-8 3h-22z" fill="#993C1D"/><path d="M-4 -3l-8-13h5l12 13z" fill="#BA7517"/><path d="M-4 3l-8 13h5l12-13z" fill="#BA7517"/><path d="M-16 -3l-4-7h4l5 7z" fill="#BA7517"/></g>',
+  earth: '<ellipse cx="38" cy="38" rx="34" ry="13" fill="none" stroke="#EF9F27" stroke-width="2" transform="rotate(-20 38 38)"/><circle cx="38" cy="38" r="19" fill="#FAC775"/><path d="M27 30c4-4 10-3 11 1s-3 6-2 10-4 6-8 3-4-10-1-14z" fill="#BA7517"/><path d="M44 28c4-1 8 2 9 6s-2 8-5 8-6-4-6-7 0-6 2-7z" fill="#BA7517"/><path d="M22 44a19 19 0 0 0 32 4" fill="none" stroke="#FAEEDA" stroke-width="5"/><g transform="translate(66 22) rotate(40)"><path d="M-7 -1.5h10c2 0 4 .7 4 1.5s-2 1.5-4 1.5h-10z" fill="#993C1D"/><path d="M-2 -1.5l-4-6h2.5l6 6zM-2 1.5l-4 6h2.5l6-6z" fill="#993C1D"/></g>'
+};
+function cardRows(o) {
+  const km = flights.reduce((a, f) => a + (+f.distance_km || 0), 0), rows = [];
+  if (o.countries) rows.push(['countries', String(visited.size), visited.size === 1 ? 'country visited' : 'countries visited']);
+  if (o.flights) rows.push(['flights', fmtN(flights.length), flights.length === 1 ? 'flight taken' : 'flights taken']);
+  if (o.earth) rows.push(['earth', (km / 40075).toFixed(1) + '×', 'around the Earth']);
+  return rows;
+}
+function cardSvg(o) {
+  const rows = cardRows(o), W = 1080, top = 300, rh = 300, gap = 36, H = top + rows.length * (rh + gap) + 44, F = 'font-family="Helvetica, Arial, sans-serif"';
+  const name = String(o.name || '').trim().slice(0, 24), title = name ? name + (/s$/i.test(name) ? '’' : '’s') + ' travels so far' : 'My travels so far';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">
+<rect width="${W}" height="${H}" rx="56" fill="#FAEEDA"/>
+<text x="80" y="130" ${F} font-size="38" letter-spacing="3" fill="#854F0B">TRAVEL COMPANION</text>
+<text x="80" y="220" ${F} font-size="56" font-weight="bold" fill="#633806">${esc(title)}</text>
+${rows.map(([k, n, l], i) => { const y = top + i * (rh + gap); return `<g data-row="${k}"><rect x="64" y="${y}" width="${W - 128}" height="${rh}" rx="40" fill="#ffffff"/><g transform="translate(104 ${y + 36}) scale(3)">${ART[k]}</g><text x="400" y="${y + 168}" ${F} font-size="150" font-weight="bold" fill="#412402">${esc(n)}</text><text x="404" y="${y + 236}" ${F} font-size="46" fill="#854F0B">${esc(l)}</text></g>`; }).join('\n')}
+</svg>`;
+}
+function shareCard() {
+  const o = Object.assign({ countries: true, flights: true, earth: true, name: '' }, lsGet('card-opts') || {}); o.name = String(o.name || '').slice(0, 24);
+  const draw = () => { $('cardBox').innerHTML = cardSvg(o).replace('<svg ', '<svg style="width:100%;height:auto;display:block" '); $('cardMsg').textContent = cardRows(o).length ? '' : 'Choose at least one number.'; lsSet('card-opts', o); };
+  modal(`<h3>Share card</h3><p class="hint">A picture with your headline numbers, made on this device. It shows no routes, dates or places.</p>
+    <label class="fld">Your name (optional)<input id="cardName" maxlength="24" value="${esc(o.name)}" placeholder="Riccardo"></label>
+    <div class="linkrow">${[['countries', 'Countries'], ['flights', 'Flights'], ['earth', 'Around the Earth']].map(([k, l]) => `<label class="cc"><input type="checkbox" data-card="${k}" ${o[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div id="cardBox" style="max-width:300px;margin:12px auto"></div><p class="err" id="cardMsg" role="alert"></p>
+    <div class="row"><button class="btn" type="button" id="cardX">Close</button><button class="btn" type="button" id="cardShare" hidden>Share</button><button class="btn primary" type="button" id="cardGet">Download image</button></div>`, () => {
+    draw(); $('cardX').onclick = closeModal;
+    $('cardName').oninput = e => { o.name = e.target.value; draw(); };
+    $('modalBody').querySelectorAll('[data-card]').forEach(b => b.onchange = () => { o[b.dataset.card] = b.checked; draw(); });
+    const canShare = typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && typeof File === 'function'; $('cardShare').hidden = !canShare;
+    const save = (blob, ext) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'my-travels.' + ext; document.body.appendChild(a); a.click(); a.remove(); toast('Image downloaded'); };
+    const make = () => new Promise(res => {   // SVG to PNG; if the browser cannot do it, hand back the SVG itself
+      const svg = cardSvg(o), svgBlob = new Blob([svg], { type: 'image/svg+xml' }); let done = false;
+      const out = (b, ext) => { if (!done) { done = true; res([b, ext]); } };
+      setTimeout(() => out(svgBlob, 'svg'), 3000);
+      try {
+        const img = new Image(), m = /width="(\d+)" height="(\d+)"/.exec(svg);
+        img.onload = () => { try { const c = document.createElement('canvas'); c.width = +m[1]; c.height = +m[2]; c.getContext('2d').drawImage(img, 0, 0); c.toBlob(b => b ? out(b, 'png') : out(svgBlob, 'svg'), 'image/png'); } catch (e) { out(svgBlob, 'svg'); } };
+        img.onerror = () => out(svgBlob, 'svg');
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      } catch (e) { out(svgBlob, 'svg'); }
+    });
+    $('cardGet').onclick = async () => { if (!cardRows(o).length) return; const [b, ext] = await make(); save(b, ext); };
+    $('cardShare').onclick = async () => {
+      if (!cardRows(o).length) return; const [b, ext] = await make();
+      try { const f = new File([b], 'my-travels.' + ext, { type: b.type }); if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'My travels' }); else save(b, ext); } catch (e) { if (!e || e.name !== 'AbortError') save(b, ext); }
+    };
+  });
+}
 function bindRows(root) { root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => flightForm(flights.find(f => f.id === b.dataset.edit))); }
 function bind() {
   const v = $('view'), on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+  on('shareCard', shareCard); on('ccAll', () => setVisited(suggested(), true)); on('ccHide', () => { lsSet('cc-hide', suggested()); render(); });
+  if ($('cq')) $('cq').oninput = e => { cq = e.target.value; $('cclist').innerHTML = countryLists(); bindCountries(); };
+  bindCountries();
   on('addFlight', () => flightForm(null)); on('backup', backup); on('importBtn', () => $('importFile').click());
   if ($('importFile')) $('importFile').onchange = e => { if (e.target.files[0]) importFile(e.target.files[0]); };
   if ($('q')) $('q').oninput = e => { query = e.target.value; const list = sorted().filter(matches); $('flist').innerHTML = list.slice(0, 400).map(rowHtml).join(''); $('qCount').textContent = list.length + ' of ' + flights.length + ' flights'; bindRows($('flist')); };

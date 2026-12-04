@@ -3,11 +3,11 @@
    - Fonts: saved copy first. Libraries are part of the site (vendor/).
    - Map tiles: saved as you view them, up to a limit.
    - Supabase requests are never cached. */
-const V = '1.2';
+const V = '1.3';
 const SHELL = 'shell-' + V, LIBS = 'libs-' + V, TILES = 'tiles-' + V;
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png',
   'guide/', 'guide/index.html', 'guide/engine.js', 'guide/styles.css', 'config.js', 'vendor/supabase.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
-  'flights/', 'flights/index.html', 'flights/flights.js'];
+  'flights/', 'flights/index.html', 'flights/flights.js', 'flights/countries.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
