@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#EDF1F5">
+<title>Trip guides</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap" id="app" hidden>
+  <header class="mast">
+    <h1><a href="../#home"><img class="logo" src="../logo.png" alt="">Travel Companion</a></h1>
+    <p class="lede">Find where is good to go and when, plan the trip from London, keep a guide for every journey and log every flight.</p>
+  </header>
+  <nav class="suite" id="suite" aria-label="Sections" hidden></nav>
+  <div class="crumb" id="crumb"></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div id="view"></div>
+  <div class="acct" id="acct"></div>
+  <p class="ver">Version 1.0</p>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="panel">
+    <h3 id="sheetTitle">Add to…</h3>
+    <div class="grid" id="sheetGrid"></div>
+    <div class="row"><button class="btn" id="sheetCancel">Cancel</button></div>
+  </div>
+</div>
+<div class="sheet" id="modal" hidden>
+  <div class="panel tall" id="modalBody"></div>
+</div>
+<div class="sheet" id="auth" hidden>
+  <form class="panel" id="authForm">
+    <h3>Sign in</h3>
+    <label class="fld">Email<input id="authEmail" type="email" autocomplete="username" required></label>
+    <label class="fld">Password<input id="authPass" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="authErr" role="alert"></p>
+    <div class="row"><button class="btn" type="button" id="authCancel">Cancel</button><button class="btn primary" type="submit" id="authGo">Sign in</button></div>
+  </form>
+</div>
+<div class="status" id="status" role="status"></div>
+
+<script src="../config.js"></script>
+<script>window.TRIP_CONFIG = Object.assign(window.TRIP_CONFIG || {}, { planner: "../" });</script>
+<script src="../vendor/supabase.js"></script>
+<script src="../vendor/leaflet/leaflet.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

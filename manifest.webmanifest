@@ -1,0 +1,14 @@
+{
+  "name": "Travel Companion",
+  "short_name": "Companion",
+  "description": "Where to go and when, trip planning from London, trip guides and a flight log.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101D30",
+  "theme_color": "#EDF1F5",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

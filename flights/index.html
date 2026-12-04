@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#EDF1F5">
+<title>Flights</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="../guide/styles.css">
+<style>
+/* Flights is the orange section. Everything else comes from the shared stylesheet. */
+:root{--accent:#C2610C;--accent-soft:#FBE9D7}
+.btn.primary{box-shadow:none}
+.lmap.world{height:62vh;min-height:340px;max-height:620px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0 12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 12px}
+.kpi b{display:block;font:600 1.6rem/1.1 var(--display);letter-spacing:.02em}
+.kpi span{font-size:.82rem;color:var(--muted)}
+.frow{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:start}
+.frow h3{margin:0;font:600 1rem/1.3 var(--body)}
+.frow .m{grid-column:1/-1;color:var(--muted);font-size:.82rem}
+.frow .code{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-weight:500}
+.tag.guess{color:var(--accent)}
+.sug{border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:4px;overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:8px 10px;font:400 .9rem var(--body);cursor:pointer;color:var(--fg)}
+.sug button:last-child{border-bottom:0}
+.sug button:hover,.sug button:focus-visible{background:var(--accent-soft)}
+.rank{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:.9rem}
+.rank span:nth-child(even){font-variant-numeric:tabular-nums;color:var(--muted)}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.board div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.85rem;background:var(--card);color:var(--muted)}
+.board div.on{border-color:var(--accent);color:var(--fg);background:var(--accent-soft)}
+.board div b{display:block;font-weight:600}
+.mile{display:grid;grid-template-columns:24px 1fr;gap:4px 8px;font-size:.92rem;margin:4px 0}
+.mile i{font-style:normal}
+.bar{height:6px;border-radius:3px;background:var(--chip);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.fill{display:grid;grid-template-columns:1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+.fill .two{align-items:end}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header class="mast">
+    <h1><a href="../#home"><img class="logo" src="../logo.png" alt="">Travel Companion</a></h1>
+    <p class="lede">Find where is good to go and when, plan the trip from London, keep a guide for every journey and log every flight.</p>
+  </header>
+  <nav class="suite" id="suite" aria-label="Sections"><a href="../#map">Explore</a><a href="../#routes">Plan</a><a href="../guide/">Guides</a><b aria-current="page">Flights</b></nav>
+  <div class="crumb"><b class="brand">Flights</b><span class="when" id="sub"></span></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div id="view"><div class="empty">Loading…</div></div>
+  <div class="acct" id="acct"></div>
+  <p class="ver">Version 1.0</p>
+</div>
+
+<div class="sheet" id="modal" hidden><div class="panel tall" id="modalBody"></div></div>
+<div class="sheet" id="auth" hidden>
+  <form class="panel" id="authForm">
+    <h3>Sign in</h3>
+    <label class="fld">Email<input id="authEmail" type="email" autocomplete="username" required></label>
+    <label class="fld">Password<input id="authPass" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="authErr" role="alert"></p>
+    <div class="row"><button class="btn" type="button" id="authCancel">Cancel</button><button class="btn primary" type="submit" id="authGo">Sign in</button></div>
+  </form>
+</div>
+<div class="status" id="status" role="status"></div>
+
+<script src="../config.js"></script>
+<script src="../vendor/supabase.js"></script>
+<script src="../vendor/leaflet/leaflet.js"></script>
+<script src="airports.js"></script>
+<script src="flights.js"></script>
+</body>
+</html>

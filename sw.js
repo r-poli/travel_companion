@@ -1,0 +1,51 @@
+/* Service worker for the whole site: Explore and Plan (root), trip guides (guide/), flight log (flights/).
+   - Site files: network first (so updates show up at once), saved copy when offline.
+   - Fonts: saved copy first. Libraries are part of the site (vendor/).
+   - Map tiles: saved as you view them, up to a limit.
+   - Supabase requests are never cached. */
+const V = '1.0';
+const SHELL = 'shell-' + V, LIBS = 'libs-' + V, TILES = 'tiles-' + V;
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png',
+  'guide/', 'guide/index.html', 'guide/engine.js', 'guide/styles.css', 'config.js', 'vendor/supabase.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
+  'flights/', 'flights/index.html', 'flights/flights.js'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(SHELL).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![SHELL, LIBS, TILES].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+async function trim(name, max) { const c = await caches.open(name), ks = await c.keys(); for (let i = 0; i < ks.length - max; i++) await c.delete(ks[i]); }
+async function networkFirst(req) {
+  const c = await caches.open(SHELL);
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(req, { signal: ctl.signal }); clearTimeout(t);
+    if (r && r.ok) c.put(req, r.clone());
+    return r;
+  } catch (e) {
+    const nav = req.mode === 'navigate';
+    const hit = await c.match(req, { ignoreSearch: nav })
+      || (nav ? await c.match(/\/guide\//.test(new URL(req.url).pathname) ? 'guide/index.html' : /\/flights\//.test(new URL(req.url).pathname) ? 'flights/index.html' : 'index.html') : null);
+    if (hit) return hit;
+    throw e;
+  }
+}
+async function cacheFirst(req, name, max) {
+  const c = await caches.open(name), hit = await c.match(req);
+  if (hit) return hit;
+  const r = await fetch(req);
+  if (r && (r.ok || r.type === 'opaque')) { c.put(req, r.clone()); if (max) trim(name, max); }
+  return r;
+}
+
+self.addEventListener('fetch', e => {
+  const req = e.request; if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  if (u.hostname.endsWith('.supabase.co')) return;
+  if (u.origin === self.location.origin) { e.respondWith(networkFirst(req)); return; }
+  if (u.hostname === 'tile.openstreetmap.org') { e.respondWith(cacheFirst(req, TILES, 900)); return; }
+  if (u.hostname === 'services.arcgisonline.com') { e.respondWith(cacheFirst(req, TILES, 900)); return; }
+  if (['fonts.googleapis.com', 'fonts.gstatic.com'].includes(u.hostname)) { e.respondWith(cacheFirst(req, LIBS)); return; }
+});
