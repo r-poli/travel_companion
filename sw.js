@@ -3,7 +3,7 @@
    - Fonts: saved copy first. Libraries are part of the site (vendor/).
    - Map tiles: saved as you view them, up to a limit.
    - Supabase requests are never cached. */
-const V = '1.0';
+const V = '1.2';
 const SHELL = 'shell-' + V, LIBS = 'libs-' + V, TILES = 'tiles-' + V;
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png',
   'guide/', 'guide/index.html', 'guide/engine.js', 'guide/styles.css', 'config.js', 'vendor/supabase.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',

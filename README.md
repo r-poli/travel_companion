@@ -33,12 +33,12 @@ Open the personal link you were sent, choose up to 10 places as your **Top 10** 
 
 ## For travel companions
 
-If the admin added you to a trip, **Guides** appears in the ribbon of your personal link. Enter the password you were sent. You can change the day-by-day plan and the catalogue of places for that trip, and read the bookings and notes.
+If the admin added you to a trip, **Guides** appears in the ribbon of your personal link. Enter the password you were sent. You can change the day-by-day plan and the catalogue of places for that trip, and read the bookings, the notes and the **Good to know** page.
 
 ## For the admin
 
 - **Plan:** mark each destination Undecided, Wishlist, Visited or Not interested; create a personal link per friend under **Share with friends**; see who picked what on every destination.
-- **Guides:** create a trip from a destination in Plan (**Create travel guide**) or with **+ New trip**; draft the catalogue by pasting a prompt into ChatGPT or Claude and pasting the answer back; add bookings; add travel companions and download a backup under **Trip ⚙**. See `guide/NEW-TRIP.md` and `guide/CHATGPT-PROMPT.md`.
+- **Guides:** create a trip from a destination in Plan (**Create travel guide**) or with **+ New trip**; draft the catalogue by pasting a prompt into ChatGPT or Claude and pasting the answer back; add bookings; fill in **Good to know** (currency, plugs, entry rules and other practical facts); tick off the travel **Checklist**; export the whole guide as a Word document or PDF; add travel companions and download a backup under **Trip ⚙**. See `guide/NEW-TRIP.md` and `guide/CHATGPT-PROMPT.md`.
 - **Flights:** a private flight log with a world map (airports sized by use, routes as curved lines) and statistics for distance, time in the air and an estimated CO₂e share.
 
 ## Where data is stored

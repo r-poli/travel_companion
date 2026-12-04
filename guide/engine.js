@@ -1,4 +1,4 @@
-/* Travel Companion 1.0: trip guide engine.
+/* Travel Companion 1.2: trip guide engine.
    - Trips live in Supabase: created in the app or imported from a backup file.
    - The admin signs in and can do everything. A travel companion opens a personal link, enters a password,
      and can change the day plan and the catalogue of the trips they were added to, and read the bookings.
@@ -311,6 +311,96 @@ Rules:
 - Two sections per place and 120–180 words in all. Concrete facts: the history in brief, what to look at, how to organise the visit.
 - Write in ${T.lang || 'Italian'}, with no bullet lists and no double quotes inside the texts.`;
 }
+// "Good to know": practical facts about the destination. Fixed headings; each value is plain text.
+const PRACT = [['currency', 'Currency and payments'], ['plugs', 'Plugs and voltage'], ['visa', 'Entry and visa'], ['language', 'Language'], ['timezone', 'Time zone'], ['emergency', 'Emergency numbers'],
+  ['health', 'Health and tap water'], ['phone', 'Mobile and internet'], ['tipping', 'Tipping'], ['hours', 'Opening hours and customs'], ['safety', 'Safety'], ['driving', 'Driving']];
+function sanePractical(o) {
+  const out = {};
+  if (o && typeof o === 'object' && !Array.isArray(o)) PRACT.forEach(([k]) => { const v = typeof o[k] === 'string' ? o[k].trim().slice(0, 700) : ''; if (v) out[k] = v; });
+  return out;
+}
+// Official source for Italian travellers: the Foreign Ministry's Viaggiare Sicuri. With the country's three-letter code the link opens its page.
+const VS = 'https://www.viaggiaresicuri.it/';
+const vsCode = c => { const x = String(c == null ? '' : c).trim().toUpperCase(); return /^[A-Z]{3}$/.test(x) && x !== 'ITA' ? x : ''; };
+const vsLink = c => vsCode(c) ? VS + 'find-country/country/' + vsCode(c) : VS;
+function promptPractical(T, who) {
+  return `I am an Italian citizen living in London. I am travelling to ${T.city || T.title}${T.dates ? ' (' + T.dates + ')' : ''}${T.mode === 'road' ? ', on a road trip by car' : ''}.
+Passport(s) of the travellers: ${who || 'Italian'}.
+Give me the practical facts an Italian traveller needs. For entry rules, documents, health and safety, follow what the Italian Foreign Ministry publishes on Viaggiare Sicuri (viaggiaresicuri.it) for this country.
+
+Exact structure of the answer:
+{"country_code":"XXX","practical":{"currency":"text","plugs":"text","visa":"text","language":"text","timezone":"text","emergency":"text","health":"text","phone":"text","tipping":"text","hours":"text","safety":"text","driving":"text"}}
+
+- "country_code": the ISO 3166-1 alpha-3 code of the country, three capital letters (for example JPN).
+- "currency": the currency with its code, a rough rate to the euro and to the pound, whether cards and contactless are accepted everywhere, when cash is needed.
+- "plugs": the plug types by letter, the voltage, and whether Italian plugs and UK plugs need an adapter.
+- "visa": entry rules for the passports above and this length of stay: identity card or passport, visa or online authorisation, cost, how long before travel to apply, passport validity required.
+- "language": the language, how widely English and Italian are understood, three useful words.
+- "timezone": the difference from Italian time and from UK time on those dates.
+- "emergency": the emergency numbers, and the city of the nearest Italian embassy or consulate.
+- "health": whether the Italian health card (TEAM) is valid there or travel insurance is needed, whether tap water is safe to drink, pharmacies; vaccinations only if they are required or officially advised.
+- "phone": whether an Italian SIM and a UK SIM roam at no extra cost, eSIM or local SIM options, how common wifi is.
+- "tipping": what is usual in restaurants, taxis and hotels.
+- "hours": usual opening hours of shops and restaurants, closing days, dress rules for religious places, local habits to respect.
+- "safety": the common problems for visitors and how to avoid them.
+- "driving": ${T.mode === 'road' ? 'side of the road, whether an Italian licence is enough or an international permit is needed, tolls or vignettes, speed limits, low-emission or restricted zones' : 'one sentence, only if a visitor is likely to drive; otherwise an empty text'}.
+
+Rules:
+- Answer ONLY with one block of valid JSON: no text before or after, no comments, no trailing commas.
+- One to three short sentences per item, concrete, with numbers where they help. No double quotes inside the texts.
+- Write in ${T.lang || 'English'}. If you are not sure of something, write "to be checked" rather than guessing.`;
+}
+// Travel checklist: the standard steps before a trip. Each trip keeps its own copy with what is done.
+const CHECK_DEFAULT = ['Book annual leave', 'Flight', 'High level itinerary', 'Visa requirements', 'Hotels', 'Detailed itinerary', 'Local transportation (book where needed)', 'Offline maps with hotels', 'Travel insurance', 'Covid requirements'];
+function saneChecklist(a) {
+  if (!Array.isArray(a)) return CHECK_DEFAULT.map((t, i) => ({ id: 'c' + (i + 1), text: t, done: false }));
+  const ids = new Set();
+  return a.slice(0, 40).map((x, i) => {
+    const text = str(x && x.text, 120).trim(); if (!text) return null;
+    let id = /^[a-z0-9]{1,12}$/.test(String(x && x.id || '')) ? String(x.id) : 'c' + (i + 1); while (ids.has(id)) id = 'c' + Math.random().toString(36).slice(2, 8); ids.add(id);
+    return { id, text, done: x.done === true };
+  }).filter(Boolean);
+}
+// ---------- export: one document with the whole guide ----------
+// A Word file is a zip of XML files. This writes the few files Word needs, uncompressed, with no library.
+const utf8 = s => { const b = unescape(encodeURIComponent(s)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = a => { let c = 0xFFFFFFFF; for (let i = 0; i < a.length; i++) c = CRC[(c ^ a[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files) {
+  const parts = [], central = []; let off = 0;
+  const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  files.forEach(([name, text]) => {
+    const nm = utf8(name), data = utf8(text), crc = crc32(data);
+    const head = [].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(nm.length), u16(0));
+    parts.push(new Uint8Array([0x50, 0x4B, 3, 4].concat(head)), nm, data);
+    central.push(new Uint8Array([0x50, 0x4B, 1, 2].concat(u16(20), head, u16(0), u16(0), u16(0), u32(0), u32(off))), nm);
+    off += 30 + nm.length + data.length;
+  });
+  const clen = central.reduce((n, a) => n + a.length, 0);
+  const end = new Uint8Array([0x50, 0x4B, 5, 6].concat(u16(0), u16(0), u16(files.length), u16(files.length), u32(clen), u32(off), u16(0)));
+  const all = parts.concat(central, [end]), out = new Uint8Array(all.reduce((n, a) => n + a.length, 0)); let p = 0; all.forEach(a => { out.set(a, p); p += a.length; });
+  return out;
+}
+const xesc = s => String(s == null ? '' : s).replace(/[^\x09\x0A\x0D\x20-퟿-�]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// "**bold**" inside a text becomes bold runs; everything else is plain text.
+const runsOf = t => String(t == null ? '' : t).split(/\*\*([^*]+)\*\*/).map((x, i) => ({ text: x, bold: i % 2 === 1 })).filter(r => r.text);
+function docxBytes(blocks) {
+  const STY = { title: 'Title', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', small: 'Small', li: 'Bullet', p: '' };
+  const para = b => `<w:p><w:pPr>${STY[b.s] ? `<w:pStyle w:val="${STY[b.s]}"/>` : ''}${b.pb ? '<w:pageBreakBefore/>' : ''}</w:pPr>${(b.s === 'li' ? [{ text: '• ' }] : []).concat(runsOf(b.t)).map(r => `<w:r>${r.bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t xml:space="preserve">${xesc(r.text)}</w:t></w:r>`).join('')}</w:p>`;
+  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const style = (id, name, size, o) => `<w:style w:type="paragraph"${id === 'Normal' ? ' w:default="1"' : ''} w:styleId="${id}"><w:name w:val="${name}"/>${id === 'Normal' ? '' : '<w:basedOn w:val="Normal"/>'}<w:pPr>${o.keep ? '<w:keepNext/>' : ''}<w:spacing w:before="${o.before || 0}" w:after="${o.after || 120}"/>${o.ind ? '<w:ind w:left="360" w:hanging="200"/>' : ''}${o.lvl != null ? `<w:outlineLvl w:val="${o.lvl}"/>` : ''}</w:pPr><w:rPr>${o.bold ? '<w:b/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`;
+  return zipStore([
+    ['[Content_Types].xml', `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`],
+    ['_rels/.rels', `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`],
+    ['word/_rels/document.xml.rels', `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['word/styles.xml', `${HEAD}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>`
+      + style('Normal', 'Normal', 22, {}) + style('Title', 'Title', 56, { bold: true, after: 60, color: 'B5382A' }) + style('Heading1', 'heading 1', 36, { bold: true, before: 240, after: 120, keep: true, lvl: 0, color: 'B5382A' })
+      + style('Heading2', 'heading 2', 28, { bold: true, before: 240, after: 80, keep: true, lvl: 1 }) + style('Heading3', 'heading 3', 24, { bold: true, before: 160, after: 60, keep: true, lvl: 2 })
+      + style('Small', 'Small', 18, { color: '666666' }) + style('Bullet', 'Bullet', 22, { ind: true, after: 60 }) + '</w:styles>'],
+    ['word/document.xml', `${HEAD}<w:document ${NS}><w:body>${blocks.map(para).join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`]
+  ]);
+}
+const blocksHtml = blocks => { const TAG = { title: 'h1 class="xt"', h1: 'h1', h2: 'h2', h3: 'h3', small: 'p class="xs"', li: 'p class="xl"', p: 'p' }; return blocks.map(b => { const t = TAG[b.s] || 'p'; return `<${t}${b.pb ? ' style="page-break-before:always"' : ''}>${b.s === 'li' ? '• ' : ''}${runsOf(b.t).map(r => r.bold ? '<b>' + esc(r.text) + '</b>' : esc(r.text)).join('')}</${t.split(' ')[0]}>`; }).join(''); };
 // Index of the } that closes the { at position i (ignoring braces inside strings), or -1 if the text ends first.
 function closing(t, i) {
   let depth = 0, inStr = false, bs = false;
@@ -566,6 +656,8 @@ function start(T, SH) {
   function tabList() {
     const t = [['itin', `Itinerary <span class="cnt">${planCount()}</span>`], ['map', 'Map'], ['guide', 'Guide'], ['cat', 'Catalogue']];
     if (SH || sb || assumed) t.push(['book', 'Bookings']);
+    if (Array.isArray(T.checklist) || (!SH && (admin || assumed))) t.push(['check', 'Checklist']);
+    if (Object.keys(sanePractical(T.practical)).length || (!SH && (admin || assumed))) t.push(['info', 'Good to know']);
     SECTIONS.forEach(s => t.push([s.id, esc(s.label)]));
     if (!SH && (admin || assumed)) t.push(['set', 'Trip ⚙']);
     return t;
@@ -576,7 +668,7 @@ function start(T, SH) {
     tabsEl.innerHTML = tl.map(([v, label]) => `<button class="tab" role="tab" aria-selected="${view === v}" data-v="${esc(v)}">${label}</button>`).join('');
     tabsEl.querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; if (view === 'itin') curDay = null; render(); window.scrollTo({ top: 0 }); });
     const sec = SECTIONS.find(s => s.id === view);
-    viewEl.innerHTML = sec ? sec.html : view === 'cat' ? renderCat() : view === 'map' ? renderMap() : view === 'guide' ? renderGuide() : view === 'book' ? renderBook() : view === 'set' ? renderSettings() : (curDay && DAYS.find(d => d.k === curDay) ? renderDay(DAYS.find(d => d.k === curDay)) : renderOverview());
+    viewEl.innerHTML = sec ? sec.html : view === 'cat' ? renderCat() : view === 'map' ? renderMap() : view === 'guide' ? renderGuide() : view === 'book' ? renderBook() : view === 'check' ? renderCheck() : view === 'info' ? renderInfo() : view === 'set' ? renderSettings() : (curDay && DAYS.find(d => d.k === curDay) ? renderDay(DAYS.find(d => d.k === curDay)) : renderOverview());
     bind(); mountMap(); renderAcct();
   }
   function renderOverview() {
@@ -862,6 +954,108 @@ function start(T, SH) {
       };
     });
   }
+  // ---------- checklist ----------
+  function renderCheck() {
+    const list = saneChecklist(T.checklist), own = !SH && (admin || assumed), done = list.filter(x => x.done).length;
+    return `<h1 class="pagetitle">Checklist</h1><p class="hint" id="ckCount">${done} of ${list.length} done</p>
+      <ol class="cklist">${list.map(x => `<li class="${x.done ? 'done' : ''}"><label><input type="checkbox" data-ck="${esc(x.id)}" ${x.done ? 'checked' : ''} ${own ? '' : 'disabled'}><span>${esc(x.text)}</span></label>${own ? `<button class="linkbtn" data-ckdel="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">Remove</button>` : ''}</li>`).join('')}</ol>`
+      + (own ? `<div class="info"><label class="fld">Add a step<input id="ckNew" maxlength="120" placeholder="Book airport parking"></label><p class="linkrow"><button class="btn sm primary" id="ckAdd">Add</button><button class="btn sm" id="ckReset">Back to the standard list</button></p></div>` : '');
+  }
+  function setChecklist(list, msg) { T.checklist = saneChecklist(list); save('trip', msg); }
+  // ---------- export ----------
+  function exportBlocks(withPriv) {
+    const B = [], add = (s, t, pb) => { if (t != null && String(t).trim()) B.push({ s, t: String(t).trim(), pb: !!pb }); };
+    const text = t => String(t || '').split('\n').forEach(l => { const x = l.trim(); if (/^[-•] /.test(x)) add('li', x.slice(2)); else add('p', x); });
+    const plain = t => String(t == null ? '' : t).replace(/\*\*/g, '');
+    add('title', plain(T.title || 'Trip')); add('small', plain([T.city, T.dates].filter(Boolean).join(' · ')));
+    add('small', 'Exported from Travel Companion on ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + (withPriv ? '. Contains bookings: keep it private.' : '.'));
+    add('h1', 'Itinerary');
+    DAYS.forEach(d => {
+      add('h2', plain(d.label + (d.title ? ' · ' + d.title : '')));
+      const st = ROAD ? stayOf(d.stay) : null; if (st) add('p', '**Sleeping in:** ' + plain(st.name));
+      text(d.note); if (d.rain) add('p', '**If it rains:** ' + plain(d.rain));
+      d.slots.forEach(sl => {
+        const ids = plan.days[d.k][sl]; add('h3', sl === 'am' ? 'Morning' : 'Afternoon');
+        if (!ids.length) add('p', 'Nothing planned.');
+        ids.forEach(id => { const c = BY[id]; add('li', '**' + plain(c.name) + '**' + [c.area, c.times, c.hours ? fmtH(c.hours) : '', c.price].filter(Boolean).map(x => ' · ' + plain(x)).join('')); });
+      });
+    });
+    if (withPriv && canPriv()) {
+      const bk = (Array.isArray(priv.bookings) ? priv.bookings : []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.start || '').localeCompare(String(b.start || '')));
+      if (bk.length || priv.notes) add('h1', 'Bookings', true);
+      bk.forEach(b => {
+        add('h3', plain((BT[b.type] || BT.altro).replace(/^[^A-Za-z]+/, '') + (b.title ? ': ' + b.title : '')));
+        add('li', plain([b.date, [b.start, b.end].filter(Boolean).join('–')].filter(Boolean).join(', ')));
+        if (b.from) add('li', '**From:** ' + plain(b.from)); if (b.to) add('li', '**To:** ' + plain(b.to));
+        if (b.ref) add('li', '**Booking code:** ' + plain(b.ref)); if (b.notes) add('li', plain(b.notes));
+      });
+      if (priv.notes) { add('h2', 'Notes'); text(priv.notes); }
+    }
+    const ck = saneChecklist(T.checklist); add('h1', 'Checklist', true); ck.forEach((x, i) => add('p', (x.done ? '[x] ' : '[  ] ') + (i + 1) + '. ' + plain(x.text)));
+    const P = sanePractical(T.practical);
+    add('h1', 'Good to know', true); add('p', 'Official source for Italian travellers: Viaggiare Sicuri, ' + vsLink(T.practicalCountry));
+    PRACT.forEach(([k, l]) => { if (P[k]) { add('h3', l); text(P[k]); } });
+    if (T.transport) { add('h1', plain(T.transportLabel || 'Getting around'), true); text(T.transport); }
+    const order = DAYS.flatMap(d => dayIds(d)), rest = CAT.filter(c => !order.includes(c.id)).sort((a, b) => b.stars - a.stars).map(c => c.id);
+    add('h1', 'Places', true); add('small', 'First the places in the plan, in order; then the rest of the catalogue.');
+    order.concat(rest).forEach(id => {
+      const c = BY[id], g = G[id], w = whereIs(id);
+      add('h2', plain(c.name));
+      add('small', plain([w ? dayLabel(w.day) + ' ' + slotName(w.slot) : 'Not in the plan', c.area, FILTERS[c.cat], c.stars + ' out of 5', c.hours ? fmtH(c.hours) : '', c.price, c.times].filter(Boolean).join(' · ')));
+      add('p', plain(c.desc)); if (c.tip) add('p', '**Tip:** ' + plain(c.tip));
+      if (g && Array.isArray(g.sezioni)) g.sezioni.forEach(sz => { add('h3', plain(sz.t)); (sz.p || []).forEach(x => add('p', x)); });
+      if (Array.isArray(PH[id]) && PH[id].length) { add('h3', 'Photo tips'); PH[id].forEach(x => add('li', plain(x))); }
+    });
+    return B;
+  }
+  const exportName = () => (String(T.title || 'trip').replace(/[^\wÀ-ɏ -]+/g, '').trim().slice(0, 40) || 'trip');
+  function exportWord(withPriv) {
+    const bytes = docxBytes(exportBlocks(withPriv)), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    a.download = exportName() + '.docx'; document.body.appendChild(a); a.click(); a.remove(); toast('Word document downloaded');
+  }
+  function exportPdf(withPriv) {
+    let box = $('printDoc'); if (!box) { box = document.createElement('div'); box.id = 'printDoc'; document.body.appendChild(box); }
+    box.innerHTML = blocksHtml(exportBlocks(withPriv)); document.body.classList.add('printing');
+    const done = () => { document.body.classList.remove('printing'); box.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { try { window.print(); } catch (e) { toast('Printing is not available in this browser'); done(); } }, 50);
+  }
+  // ---------- good to know: currency, plugs, entry rules and other practical facts ----------
+  function renderInfo() {
+    const P = sanePractical(T.practical), own = !SH && (admin || assumed), has = Object.keys(P).length > 0, code = vsCode(T.practicalCountry);
+    return `<h1 class="pagetitle">Good to know</h1>
+      <div class="info" id="vsBox"><h3>Viaggiare Sicuri</h3><p>The official page of the Italian Foreign Ministry for each country: entry documents and visas, safety, health, currency, driving and useful numbers. It is the source to trust; the notes below are a summary.</p>
+      <p class="linkrow"><a class="btn sm primary" id="vsLink" href="${vsLink(code)}" target="_blank" rel="noopener">${code ? 'Open the country page on Viaggiare Sicuri ↗' : 'Open Viaggiare Sicuri and choose the country ↗'}</a></p></div>`
+      + (has ? PRACT.filter(([k]) => P[k]).map(([k, l]) => `<div class="info" data-pk="${k}"><h3>${l}</h3>${mdBlock(P[k])}</div>`).join('')
+             : `<div class="empty">${own ? 'No notes yet. Add the currency, plugs, entry rules and other practical facts for this trip.' : 'No notes yet.'}</div>`)
+      + (has ? `<p class="asof">${T.practicalFor ? 'Entry rules written for: ' + esc(T.practicalFor) + '. ' : ''}These notes were written with an AI assistant or by hand, and rules change: before you travel, check the country page on <a href="${vsLink(code)}" target="_blank" rel="noopener">Viaggiare Sicuri</a>.</p>` : '')
+      + (own ? `<p class="linkrow"><button class="btn primary" id="gkAi">${has ? 'Redo with ChatGPT or Claude' : 'Fill in with ChatGPT or Claude'}</button><button class="btn" id="gkEdit">${has ? 'Edit by hand' : 'Write by hand'}</button></p>` : '');
+  }
+  function practicalAi() {
+    modal(`<h3>Good to know</h3><label class="fld">Passport(s) you travel with (used for the entry rules)<input id="gkWho" maxlength="80" placeholder="Italian" value="${esc(T.practicalFor || 'Italian')}"></label>${aiBox('k', promptPractical(T, T.practicalFor || 'Italian'), 'Save')}`, () => {
+      $('gkWho').oninput = () => { $('kP').value = promptPractical(T, $('gkWho').value.trim()); };
+      $('kC').onclick = () => copyText($('kP').value, $('kP')); $('kX').onclick = closeModal;
+      $('kG').onclick = () => {
+        try {
+          const o = parseAi($('kJ').value), P = sanePractical(o.practical && typeof o.practical === 'object' ? o.practical : o);
+          if (Object.keys(P).length < 3) throw new Error('I could not find the practical facts in the answer. Ask for the complete JSON again.');
+          T.practical = P; T.practicalFor = str($('gkWho').value.trim(), 80) || 'Italian'; if (vsCode(o.country_code)) T.practicalCountry = vsCode(o.country_code); closeModal(); save('trip', 'Saved');
+        } catch (e) { $('kE').textContent = /practical facts/.test(e.message) ? e.message : 'I could not read the answer. Ask for the complete JSON again, then paste all of it.'; }
+      };
+    });
+  }
+  function practicalEdit() {
+    const P = sanePractical(T.practical);
+    modal(`<h3>Good to know</h3><p class="hint">Leave a box empty to hide that heading. **text** becomes bold; a line starting with "- " becomes a bullet.</p>
+      <label class="fld">Passport(s) the entry rules are written for<input id="gkWho2" maxlength="80" value="${esc(T.practicalFor || '')}"></label>
+      <label class="fld">Country code for the Viaggiare Sicuri link (three letters, for example JPN; leave empty to link to its home page)<input id="gkCc" maxlength="3" autocapitalize="characters" value="${esc(vsCode(T.practicalCountry))}"></label>
+      ${PRACT.map(([k, l]) => `<label class="fld">${l}<textarea class="ta" id="gk_${k}" rows="2" maxlength="700">${esc(P[k] || '')}</textarea></label>`).join('')}
+      <div class="row"><button class="btn" type="button" id="gkX">Cancel</button><button class="btn primary" type="button" id="gkOk">Save</button></div>`, () => {
+      $('gkX').onclick = closeModal;
+      $('gkOk').onclick = () => { const o = {}; PRACT.forEach(([k]) => { o[k] = $('gk_' + k).value; }); T.practical = sanePractical(o); T.practicalFor = str($('gkWho2').value.trim(), 80); T.practicalCountry = vsCode($('gkCc').value); closeModal(); save('trip', 'Saved'); };
+    });
+  }
   // ---------- trip tab: sharing, name, long reads, delete ----------
   const rootUrl = () => new URL(HOME || './', location.href).href;
   async function loadPeople() { if (!synced) return; try { const { data, error } = await sb.rpc('srp_admin_list', { p_pass: '' }); people = error || !Array.isArray(data) ? [] : data; if (view === 'set' && $('modal').hidden) render(); } catch (x) { } }
@@ -878,6 +1072,10 @@ function start(T, SH) {
         ${compMsg[pp.token] ? `<textarea class="ta" rows="4" readonly>${esc(compMsg[pp.token])}</textarea><div class="linkrow"><button class="btn sm" data-ccopy="${esc(pp.token)}">Copy message</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(compMsg[pp.token])}" target="_blank" rel="noopener">Send on WhatsApp ↗</a></div>` : ''}
         <div class="linkrow"><button class="btn sm${on ? '' : ' primary'}" data-${on ? 'cdet' : 'catt'}="${esc(pp.token)}">${on ? 'Remove from this trip' : 'Add to this trip'}</button></div></div>`; }).join('')}
       <p class="err" id="cErr" role="alert"></p></div>
+      <div class="info"><h3>Export the guide</h3><p>One document with the itinerary, the checklist, Good to know, getting around and every place with its long read.</p>
+      <label class="chk"><input type="checkbox" id="exPriv" checked> Include bookings and notes (keep the document private)</label>
+      <p class="linkrow"><button class="btn sm primary" id="exWord">Word document</button><button class="btn sm" id="exPdf">PDF</button></p>
+      <p class="hint">PDF opens your browser's print window: choose "Save as PDF" as the printer.</p></div>
       <div class="info"><h3>Backup</h3><p>Saves this trip with its plan and bookings as one file. The same file can be imported again from the Guides page.</p><button class="btn sm" id="sBackup">Download a backup of this trip</button></div>`;
     if (own) h += `<div class="info"><h3>Places to stay</h3><p>For a road trip, add each place where you sleep and choose it night by night. A day starts where you slept the night before.</p>
       ${(T.stays || []).map(s => `<p><b>${esc(s.name)}</b> <button class="linkbtn" data-stay="${esc(s.id)}">Edit ✎</button></p>`).join('') || '<p class="hint">One base for the whole trip.</p>'}
@@ -930,6 +1128,12 @@ function start(T, SH) {
     const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
     viewEl.querySelectorAll('.chip[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
     viewEl.querySelectorAll('[data-mapday]').forEach(b => b.onclick = () => { mapDay = b.dataset.mapday; render(); });
+    on('gkAi', practicalAi); on('gkEdit', practicalEdit);
+    on('exWord', () => exportWord($('exPriv').checked)); on('exPdf', () => exportPdf($('exPriv').checked));
+    viewEl.querySelectorAll('[data-ck]').forEach(b => b.onchange = () => setChecklist(saneChecklist(T.checklist).map(x => x.id === b.dataset.ck ? Object.assign({}, x, { done: b.checked }) : x)));
+    viewEl.querySelectorAll('[data-ckdel]').forEach(b => b.onclick = () => setChecklist(saneChecklist(T.checklist).filter(x => x.id !== b.dataset.ckdel), 'Removed'));
+    on('ckAdd', () => { const t = $('ckNew').value.trim(); if (!t) return; const l = saneChecklist(T.checklist); if (l.length >= 40) { toast('The list is full'); return; } l.push({ id: 'c' + Date.now().toString(36).slice(-8), text: t, done: false }); setChecklist(l, 'Added'); });
+    on('ckReset', () => { if (!confirm('Replace the list with the ten standard steps, all not done?')) return; setChecklist(saneChecklist(null), 'Standard list restored'); });
     on('useDraft', () => { plan = draftPlan(); save('plan', planCount() ? 'Draft itinerary added' : 'Nothing to suggest yet'); });
     viewEl.querySelectorAll('.ovc').forEach(b => b.onclick = () => { curDay = b.dataset.day; render(); window.scrollTo({ top: 0 }); });
     viewEl.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { curDay = b.dataset.pick; render(); });

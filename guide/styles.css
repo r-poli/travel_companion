@@ -263,3 +263,19 @@ h1,.pagetitle{font:600 1.9rem/1.05 var(--display);letter-spacing:.02em;text-tran
 .mast h1 .logo{height:1em;width:1em;border-radius:22%;flex:none}
 .mast .lede{color:var(--muted);max-width:64ch;margin:.5rem 0 0}
 .crumb .brand{font-size:clamp(1.4rem,4vw,1.9rem)}
+
+/* ---- checklist and export ---- */
+.cklist{margin:8px 0 14px;padding-left:28px;font-size:16px}
+.cklist li{margin:0;padding:7px 0;border-bottom:1px solid var(--line)}
+.cklist li>label{display:inline-flex;gap:10px;align-items:center;cursor:pointer}
+.cklist input{width:20px;height:20px;flex:none}
+.cklist li.done span{text-decoration:line-through;color:var(--muted)}
+.cklist .linkbtn{float:right;font-size:13px}
+#printDoc{display:none}
+@media print{
+  body.printing>*:not(#printDoc){display:none!important}
+  body.printing #printDoc{display:block;color:#000;background:#fff;font:11pt/1.4 Georgia,serif;text-transform:none}
+  #printDoc h1,#printDoc h2,#printDoc h3{font-family:Arial,sans-serif;text-transform:none;letter-spacing:0;page-break-after:avoid;margin:14pt 0 4pt}
+  #printDoc h1{font-size:18pt;color:#B5382A}#printDoc h1.xt{font-size:28pt;margin:0}#printDoc h2{font-size:14pt}#printDoc h3{font-size:12pt}
+  #printDoc p{margin:0 0 5pt}#printDoc .xs{font-size:9pt;color:#555}#printDoc .xl{padding-left:14pt;text-indent:-10pt}
+}

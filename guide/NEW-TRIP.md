@@ -11,6 +11,12 @@ Trips are created in the app and stored in the database. Nothing about a trip is
 5. Pick the stops for each day from **Catalogue**. On an empty plan, **Suggest an itinerary** gives a first draft.
 6. Add flights, trains and accommodation under **Bookings**.
 7. For a road trip, set where you sleep each night under **Trip ⚙ → Places to stay**.
+8. Open **Good to know → Fill in with ChatGPT or Claude** for the currency, plugs, entry and visa rules and other practical facts. The notes are written for an Italian passport unless you type another. **Edit by hand** corrects any line. The tab links to the country page on Viaggiare Sicuri, the Italian Foreign Ministry's site: check it before you travel.
+
+## Checklist and export
+
+- **Checklist** starts with ten standard steps (leave, flight, itinerary, visa, hotels, transport, offline maps, insurance). Tick them as you go; add or remove steps; **Back to the standard list** resets it.
+- **Trip ⚙ → Export the guide** makes one document with everything in the guide. **Word document** downloads a .docx; **PDF** opens the print window, where you choose **Save as PDF**. Untick **Include bookings and notes** before sharing the document with someone who should not see them.
 
 ## Travel companions
 
@@ -18,7 +24,7 @@ Trips are created in the app and stored in the database. Nothing about a trip is
 2. Open the trip → **Trip ⚙ → Travel companions**. Next to their name set a password (6 characters or more) and press **Add to this trip**.
 3. Send them the message shown (their link and the password).
 
-They can change the day-by-day plan and the catalogue of that trip and read the bookings and notes. **Remove from this trip** ends their access to the trip.
+They can change the day-by-day plan and the catalogue of that trip and read the bookings, the notes and Good to know. **Remove from this trip** ends their access to the trip.
 
 ## Backup, archive, delete
 

@@ -92,6 +92,26 @@ Rules:
 - Write in [English or Italian], with no bullet lists and no double quotes inside the texts.
 ```
 
+## 4. Good to know: currency, plugs, entry rules
+
+In the app: open the trip, **Good to know → Fill in with ChatGPT or Claude**. By hand:
+
+```
+I am an Italian citizen living in London. I am travelling to [CITY] ([DATES]).
+Passport(s) of the travellers: Italian.
+Give me the practical facts an Italian traveller needs. For entry rules, documents, health and safety, follow what the Italian Foreign Ministry publishes on Viaggiare Sicuri (viaggiaresicuri.it) for this country.
+
+Exact structure of the answer:
+{"country_code":"XXX","practical":{"currency":"text","plugs":"text","visa":"text","language":"text","timezone":"text","emergency":"text","health":"text","phone":"text","tipping":"text","hours":"text","safety":"text","driving":"text"}}
+
+Rules:
+- Answer ONLY with one block of valid JSON: no text before or after, no comments, no trailing commas.
+- One to three short sentences per item, concrete, with numbers where they help. No double quotes inside the texts.
+- Write in [English or Italian]. If you are not sure of something, write "to be checked" rather than guessing.
+```
+
+`country_code` is the country's three-letter code; the app uses it to link straight to the country page on [Viaggiare Sicuri](https://www.viaggiaresicuri.it/), the Italian Foreign Ministry's site, which is the source to trust. Entry rules change: check that page before you travel.
+
 ## What the app does with the answer
 
 - It reads only the JSON, so extra words around it do no harm.
