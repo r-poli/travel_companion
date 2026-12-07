@@ -1,0 +1,4 @@
+# Reads the iPhone over its cable (Backup tab). Optional: without it, use "From a folder".
+# Pinned on purpose: its functions changed between versions. photoatlas/iphone.py was checked
+# against the source of this exact version; re-check before changing the number.
+pymobiledevice3==11.69.1

@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Atlas</title>
+<link rel="icon" href="/icon.ico">
+<link rel="stylesheet" href="/static/vendor/leaflet.css">
+<link rel="stylesheet" href="/static/vendor/MarkerCluster.css">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#F3F5F7; --surface:#FFFFFF; --ink:#18212B; --muted:#5B6877; --line:#D9DFE6;
+  --accent:#0B6E7A; --accent-ink:#FFFFFF; --accent-soft:#DCEFF1; --track:#E3E8ED;
+  --good:#1E7B46; --warn:#9A5B00; --bad:#B3261E;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --bg:#12171C; --surface:#1A2128; --ink:#E8ECF0; --muted:#98A4B1; --line:#2C353F;
+    --accent:#5CC4CE; --accent-ink:#082326; --accent-soft:#173439; --track:#252E37;
+    --good:#6FCF97; --warn:#E5B567; --bad:#F2928B;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 var(--font);color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+
+/* top bar */
+.bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650;letter-spacing:-.01em;margin-right:14px}
+.brand svg{width:20px;height:20px;color:var(--accent)}
+.tab{border:0;background:transparent;border-radius:6px;padding:6px 12px;color:var(--muted)}
+.tab:hover{background:var(--bg);color:var(--ink)}
+.tab[aria-current="page"]{background:var(--accent-soft);color:var(--ink);font-weight:600}
+.tab.later{opacity:.6}
+.spacer{flex:1}
+
+/* page */
+main{flex:1;overflow:auto;padding:20px 16px 40px}
+.page{max-width:1080px;margin:0 auto;display:grid;gap:16px}
+.page>h1{font-size:22px;letter-spacing:-.01em;font-weight:650}
+.lead{color:var(--muted);max-width:68ch}
+.grid2{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.card h2{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:10px}
+.card.muted{background:transparent;border-style:dashed;color:var(--muted)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 14px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:var(--surface);font-weight:600}
+.btn.danger:hover{filter:brightness(1.08)}
+.btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.small{font-size:12px;color:var(--muted)}
+.path{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
+
+/* help */
+.help details{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.help summary{cursor:pointer;padding:13px 16px;font-weight:600}
+.help details[open] summary{border-bottom:1px solid var(--line)}
+.help .body{padding:14px 16px 16px;display:grid;gap:12px;max-width:84ch}
+.help ol,.help ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.help table{margin:0;width:100%}
+.help th,.help td{text-align:left;vertical-align:top;padding:6px 16px 6px 0;border-bottom:1px solid var(--line)}
+.help th{font-weight:600;color:var(--muted);font-size:12px}
+.help tr:last-child td{border-bottom:0}
+.help td:first-child{width:34%}
+.help kbd{border:1px solid var(--line);border-radius:4px;padding:0 6px;font:inherit;font-size:12px;background:var(--bg)}
+
+/* status line: icon + words, never colour alone */
+.state{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.state::before{content:"";width:16px;height:16px;flex:none;background:currentColor;
+  -webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
+.state.ok{color:var(--good);--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm3.3 5.3-3.8 4.2a.75.75 0 0 1-1.1 0L4.7 8.7l1.1-1 1.2 1.2 3.2-3.6 1.1 1Z'/%3E%3C/svg%3E")}
+.state.off{color:var(--warn);--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.2 15 14H1L8 1.2Zm-.75 4.6v4.2h1.5V5.8h-1.5Zm0 5.2v1.5h1.5V11h-1.5Z'/%3E%3C/svg%3E")}
+.state.bad{color:var(--bad);--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm2.6 8.5-1.1 1.1L8 9.1l-1.5 1.5-1.1-1.1L6.9 8 5.4 6.5l1.1-1.1L8 6.9l1.5-1.5 1.1 1.1L9.1 8l1.5 1.5Z'/%3E%3C/svg%3E")}
+.state.warn{color:var(--warn);--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.2 15 14H1L8 1.2Zm-.75 4.6v4.2h1.5V5.8h-1.5Zm0 5.2v1.5h1.5V11h-1.5Z'/%3E%3C/svg%3E")}
+.verdict{font-size:17px}
+.verdict::before{width:20px;height:20px}
+.health{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.health li{display:flex;gap:8px;align-items:flex-start}
+.health .state{margin-top:2px}
+.state.none{color:var(--muted);--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm-3.5 6.25h7v1.5h-7v-1.5Z'/%3E%3C/svg%3E")}
+
+/* meters and tiles */
+.meter{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin:8px 0 4px}
+.meter>i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile .v{font-size:26px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.tile .k{color:var(--muted);font-size:12.5px}
+.facts{display:grid;gap:10px}
+.fact .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.fact .n{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.fact .n span{color:var(--muted);font-weight:400}
+.plain{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.plain li{display:flex;justify-content:space-between;gap:12px}
+.plain .n{font-variant-numeric:tabular-nums;color:var(--muted)}
+
+/* year chart */
+.chart{position:relative;margin-top:6px}
+.plot{position:relative;height:180px;display:flex;align-items:stretch;gap:2px;border-bottom:1px solid var(--line);margin-left:44px}
+.gridline{position:absolute;left:0;right:0;border-top:1px solid var(--line);opacity:.6;pointer-events:none}
+.gridline span{position:absolute;right:100%;top:-9px;margin-right:8px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.col{flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center;position:relative;border:0;background:transparent;padding:0}
+.col>i{display:block;width:100%;max-width:34px;background:var(--accent);border-radius:4px 4px 0 0;min-height:1px}
+.col:hover,.col:focus-visible{background:var(--accent-soft);outline:0}
+.xaxis{display:flex;gap:2px;margin:6px 0 0 44px}
+.xaxis span{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;overflow:hidden;white-space:nowrap}
+.tip{position:absolute;z-index:5;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:6px;padding:6px 9px;font-size:12px;white-space:nowrap;transform:translate(-50%,-100%);font-variant-numeric:tabular-nums}
+details.table{margin-top:10px}
+details.table summary{cursor:pointer;color:var(--muted);font-size:12px}
+table{border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:3px 14px 3px 0;font-weight:400}
+th{color:var(--muted);font-size:12px}
+th:first-child,td:first-child{text-align:left}
+
+/* scan */
+.progress{height:8px;border-radius:4px;background:var(--track);overflow:hidden;margin:10px 0 6px}
+.progress>i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .3s}
+.progress.busy>i{width:30% !important;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-30%}100%{margin-left:100%}}
+.note{border-left:3px solid var(--accent);padding:6px 10px;background:var(--accent-soft);border-radius:0 6px 6px 0}
+.note.bad{border-color:var(--bad);background:transparent;color:var(--bad)}
+
+/* backup */
+.steps{margin:10px 0;padding-left:20px;color:var(--muted)}
+table.runs{width:100%;margin-top:0}
+table.runs td,table.runs th{padding:5px 14px 5px 0;vertical-align:top}
+table.runs th,table.runs td:first-child,table.runs td:nth-child(3),table.runs td:nth-child(4){white-space:nowrap}
+table.runs td:nth-child(2),table.runs th:nth-child(2),table.runs td:last-child,table.runs th:last-child{text-align:left}
+table.runs td:last-child{padding-right:0;min-width:120px}
+
+/* settings */
+form{display:grid;gap:18px;max-width:640px}
+label.f{display:grid;gap:6px;font-weight:600}
+div.f{display:grid;gap:6px}
+.f .hint{font-weight:400;color:var(--muted);font-size:12.5px}
+input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;vertical-align:-2px}
+.pick{display:flex;gap:8px}
+.pick input{flex:1;min-width:0}
+input[type=text],input[type=number],input[type=search]{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 10px}
+.search{width:300px;max-width:100%;padding:5px 10px !important}
+input[aria-invalid="true"]{border-color:var(--bad)}
+.err{color:var(--bad);font-weight:400;font-size:12.5px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:0;width:min(560px,92vw)}
+dialog::backdrop{background:rgba(10,16,22,.45)}
+.dlg{display:flex;flex-direction:column;max-height:76vh}
+.dlg header,.dlg footer{padding:12px 16px;display:flex;gap:8px;align-items:center}
+.dlg header{border-bottom:1px solid var(--line)}
+.dlg footer{border-top:1px solid var(--line);justify-content:flex-end}
+.dlg .list{overflow:auto;padding:6px 8px;min-height:180px}
+.dlg .list button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:6px 10px}
+.dlg .list button:hover{background:var(--bg)}
+
+/* library */
+body.wide main{padding:0;overflow:hidden;display:flex}
+#p-library{flex:1;display:flex;min-width:0;min-height:0}
+.months{width:170px;flex:none;overflow:auto;border-right:1px solid var(--line);background:var(--surface);padding:8px}
+.months .yr{font-size:12px;font-weight:600;color:var(--muted);margin:10px 8px 4px}
+.months button{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;background:transparent;border-radius:6px;padding:4px 8px;text-align:left}
+.months button:hover{background:var(--bg)}
+.months button[aria-current="true"]{background:var(--accent-soft);font-weight:600}
+.months button span{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.libmain{flex:1;min-width:0;display:flex;flex-direction:column}
+.libbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:6px 12px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);font-weight:600}
+.field{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.field select{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:5px 6px;font:inherit}
+.libbar .count{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+.thumbbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;background:var(--accent-soft);border-bottom:1px solid var(--line)}
+.thumbbar .progress{flex:1;min-width:120px;max-width:260px;margin:0}
+.timeline{flex:1;overflow:auto;padding:0 12px;position:relative}
+.msec{overflow:hidden}
+.msec h3{height:44px;display:flex;align-items:flex-end;gap:10px;padding-bottom:8px;font-size:15px;font-weight:650}
+.msec h3 span{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(var(--cols,4),var(--tile,160px));grid-auto-rows:var(--tile,160px);gap:4px}
+.t{position:relative;border:0;padding:0;background:var(--track);border-radius:3px;overflow:hidden;display:block}
+.t img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.t:hover,.t:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.t .lbl{position:absolute;inset:0;display:grid;place-content:center;gap:4px;color:var(--muted);font-size:11px;padding:6px;text-align:center;word-break:break-all}
+.t .lbl b{font-size:12px;color:var(--ink)}
+.t.geo::after,.t.vid::before{content:"";position:absolute;bottom:6px;width:18px;height:18px;border-radius:50%;background:rgba(10,16,22,.62) center/16px no-repeat;z-index:1}
+.t.geo::after{right:6px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23fff' d='M8 3a3 3 0 0 0-3 3c0 2.2 3 5.4 3 5.4S11 8.2 11 6a3 3 0 0 0-3-3Zm0 4.1A1.1 1.1 0 1 1 8 4.9a1.1 1.1 0 0 1 0 2.2Z'/%3E%3C/svg%3E")}
+.t.vid::before{left:6px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23fff' d='M6 4.5v7l5.5-3.5L6 4.5Z'/%3E%3C/svg%3E")}
+.t .dur,.t .live{position:absolute;z-index:1;background:rgba(10,16,22,.62);color:#fff;border-radius:9px;padding:0 7px;font-size:11px;line-height:18px;font-variant-numeric:tabular-nums}
+.t .dur{left:28px;bottom:6px}
+.t .sz{position:absolute;z-index:1;right:6px;bottom:6px;background:rgba(10,16,22,.62);color:#fff;border-radius:9px;padding:0 7px;font-size:11px;line-height:18px;font-variant-numeric:tabular-nums}
+.t.geo .sz{right:28px}
+.t .live{left:6px;top:6px;letter-spacing:.04em;font-weight:600}
+.t .marks{position:absolute;z-index:1;right:6px;top:6px;display:flex;gap:5px;background:rgba(10,16,22,.62);border-radius:9px;padding:0 6px;font-size:12px;line-height:18px}
+.t.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.t.sel img{opacity:.6}
+.t .tick{position:absolute;z-index:2;left:6px;bottom:6px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:14px;line-height:22px;font-weight:700;text-align:center}
+.selbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--accent-soft)}
+.selbar .spacer{flex:1}
+.dd-body{padding:14px 16px;overflow:auto;display:grid;gap:10px}
+.dd-body ul{margin:0;padding-left:18px;overflow-wrap:anywhere}
+.dd-body li small{display:block;color:var(--muted)}
+.dd-body .final{color:var(--bad);font-weight:600}
+.ex-what{display:grid;gap:6px}
+.ex-what label.off{color:var(--muted)}
+.ex-what input{margin:0 6px 0 0;vertical-align:-2px;accent-color:var(--accent)}
+.vbtn.del:hover{background:rgba(242,146,139,.25);border-color:#F2928B}
+.t .marks .fav{color:#FF7B8A}
+.t .marks .best{color:#FFD257}
+.libempty{flex:1;display:grid;place-items:center;color:var(--muted);padding:24px;text-align:center}
+
+/* duplicates */
+.dgroup{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:12px}
+.dhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.drow{display:flex;gap:12px;flex-wrap:wrap}
+.dcell{width:150px;display:grid;gap:4px;align-content:start;justify-items:start}
+.dcell .t{width:150px;height:150px}
+.dcell .nm{font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.3}
+.dcell.keep .t{outline:3px solid var(--good);outline-offset:-3px}
+.dcell.drop .t img{opacity:.45}
+.dcell label{font-size:12px;display:flex;align-items:center;gap:5px}
+.dcell .tag{font-size:12px;font-weight:650;color:var(--good);line-height:26px}
+.btn.mini{padding:3px 9px;font-size:12px}
+
+/* map and places */
+#p-map{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#map-wrap{flex:1;position:relative;min-height:0}
+#map{position:absolute;inset:0;background:var(--track)}
+.legend{position:absolute;left:10px;bottom:22px;z-index:800;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:grid;gap:6px;font-size:12.5px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.legend span{display:flex;align-items:center;gap:8px}
+.legend i{width:16px;height:16px;border-radius:50%;flex:none;box-sizing:border-box}
+.legend i.g{background:#0B6E7A;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.legend i.a{background:rgba(255,255,255,.85);border:2px dashed #0B6E7A}
+.mapmsg{position:absolute;inset:0;z-index:900;display:grid;place-items:center;padding:24px;text-align:center;background:color-mix(in srgb,var(--bg) 82%,transparent)}
+.mapmsg div{max-width:46ch;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px}
+.mapmsg p{margin-bottom:12px}
+.pin-in{width:46px;height:46px;border-radius:9px;border:2px solid #fff;background:#8FA0AE center/cover no-repeat;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+.clus{border-radius:50%;background:#0B6E7A;color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);display:grid;place-items:center;font:600 13px var(--font);font-variant-numeric:tabular-nums;box-sizing:border-box}
+.bub{border-radius:50%;background:rgba(255,255,255,.88);color:#0B4F58;border:2px dashed #0B6E7A;display:grid;place-items:center;font:600 12px var(--font);font-variant-numeric:tabular-nums;box-sizing:border-box;cursor:pointer}
+.ping{border-radius:50%;border:3px solid #0B6E7A;animation:ping 1.2s ease-out 3;box-sizing:border-box}
+@keyframes ping{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}}
+.placesview{flex:1;overflow:auto;padding:16px}
+.placesview .inner{max-width:900px;margin:0 auto;display:grid;gap:14px}
+.pl-row{display:grid;grid-template-columns:minmax(140px,1.1fr) minmax(160px,2fr) auto;gap:6px 16px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.pl-row:last-child{border-bottom:0}
+.pl-row .lab{font-weight:600;overflow-wrap:anywhere}
+.pl-row .lab small{display:block;font-weight:400;color:var(--muted)}
+.pl-row .found{overflow-wrap:anywhere}
+.pl-row .found small{display:block;color:var(--muted)}
+.pl-row .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pl-row .btn{padding:4px 10px}
+@media (max-width:640px){.pl-row{grid-template-columns:1fr}.pl-row .acts{justify-content:flex-start}}
+#pl-map{height:240px;border-radius:8px;border:1px solid var(--line);background:var(--track)}
+.pl-dlg{padding:14px 16px;display:grid;gap:12px;overflow:auto}
+.pl-results{display:grid;gap:2px;max-height:150px;overflow:auto}
+.pl-results button{border:0;background:transparent;text-align:left;border-radius:6px;padding:6px 8px}
+.pl-results button:hover{background:var(--bg)}
+.pl-results button[aria-pressed="true"]{background:var(--accent-soft);font-weight:600}
+
+/* trips */
+#tr-list,#tr-one{display:grid;gap:16px;min-width:0}
+.tr-head{font-size:22px;letter-spacing:-.01em;font-weight:650}
+.tripgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.trip{display:grid;gap:4px;align-content:start;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 0 12px;overflow:hidden}
+.trip:hover{border-color:var(--muted)}
+.trip .pic{display:block;height:150px;background:var(--track);position:relative}
+.trip .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.trip b{font-size:15px;margin-top:8px;padding:0 12px;overflow-wrap:anywhere}
+.trip .small{padding:0 12px}
+.trip.off{opacity:.55}
+#tr-map{height:300px;border-radius:10px;border:1px solid var(--line);background:var(--track)}
+#tr-days{display:grid;gap:14px}
+.tday h3{font-size:14px;font-weight:650;margin-bottom:8px;display:flex;gap:10px;align-items:baseline}
+.tday h3 span{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,140px);grid-auto-rows:140px;gap:4px}
+#hd-list .pl-row{grid-template-columns:1fr auto;padding:8px 0}
+
+/* viewer */
+#viewer{position:fixed;inset:0;z-index:2000;background:#0B0F13;color:#E8ECF0;display:flex;flex-direction:column}
+#viewer header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(255,255,255,.04)}
+#viewer header .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#viewer header .date{color:#98A4B1;white-space:nowrap}
+.vbtn{border:1px solid rgba(255,255,255,.22);background:transparent;color:inherit;border-radius:6px;padding:6px 12px}
+.vbtn:hover{background:rgba(255,255,255,.1)}
+.vbtn[aria-pressed="true"]{background:rgba(255,255,255,.16)}
+.vsel{border:1px solid rgba(255,255,255,.22);background:#0B0F13;color:inherit;border-radius:6px;padding:6px 4px;font:inherit}
+/* the slideshow: only the picture */
+#viewer.show header,#viewer.show .vnav,#viewer.show #v-panel{display:none}
+#viewer.show #v-img{cursor:none}
+#v-tip{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:3;background:rgba(10,16,22,.75);color:#fff;border-radius:16px;padding:6px 14px;font-size:13px;pointer-events:none;white-space:nowrap}
+.vbody{flex:1;display:flex;min-height:0}
+#v-stage{flex:1;min-width:0;display:flex;overflow:auto;position:relative}
+#v-img{margin:auto;max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;display:block}
+#v-stage.zoom #v-img{max-width:none;max-height:none;cursor:zoom-out}
+#v-img.soft{filter:blur(6px)}
+#v-video{width:100%;height:100%;min-height:0;object-fit:contain;display:block;background:#000}
+#v-note{margin:auto;max-width:48ch;text-align:center;color:#98A4B1;padding:24px;display:grid;gap:14px;justify-items:center}
+.vnav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:8px;background:rgba(10,16,22,.55);color:#fff;font-size:26px;z-index:2}
+.vnav:hover{background:rgba(10,16,22,.85)}
+#v-prev{left:10px} #v-next{right:10px}
+.vwrap{flex:1;min-width:0;position:relative;display:flex}
+#v-panel{width:300px;flex:none;overflow:auto;border-left:1px solid rgba(255,255,255,.12);padding:14px 16px}
+#v-panel dl{margin:0;display:grid;gap:12px}
+#v-panel dt{font-size:12px;color:#98A4B1}
+#v-panel dd{margin:2px 0 0;overflow-wrap:anywhere}
+#v-panel dd small{display:block;color:#98A4B1}
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="Sections">
+  <span class="brand">
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1.5a6.5 6.5 0 0 0-6.5 6.5c0 4.6 6.5 10.5 6.5 10.5s6.5-5.9 6.5-10.5A6.5 6.5 0 0 0 10 1.5Zm0 9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z"/></svg>
+    Photo Atlas
+  </span>
+  <button class="tab" data-tab="home">Home</button>
+  <button class="tab" data-tab="library">Library</button>
+  <button class="tab" data-tab="fav" title="The photos and videos with a heart">♥ Favourites</button>
+  <button class="tab" data-tab="best" title="The photos and videos with a star">★ Best photos</button>
+  <button class="tab" data-tab="map">Map</button>
+  <button class="tab" data-tab="trips">Trips</button>
+  <button class="tab" data-tab="backup">Backup</button>
+  <button class="tab" data-tab="dups">Duplicates</button>
+  <button class="tab later" data-tab="phone">Phone</button>
+  <button class="tab later" data-tab="organise">Organise</button>
+  <span class="spacer"></span>
+  <button class="tab" data-tab="help">Help</button>
+  <button class="tab" data-tab="settings">Settings</button>
+</nav>
+
+<main>
+  <!-- HOME -->
+  <section class="page" id="p-home" hidden>
+    <div id="welcome" class="card" hidden>
+      <h1 style="font-size:22px;margin-bottom:8px">Welcome to Photo Atlas</h1>
+      <p class="lead" style="margin-bottom:14px">First tell the app where your photos are. It will then look through the folder and build its catalog. Nothing on the drive is renamed, moved or deleted.</p>
+      <div class="row"><button class="btn primary" data-go="settings">Choose the photo folder</button><button class="btn" data-go="help">How the app works</button></div>
+    </div>
+
+    <div id="home" hidden>
+      <div class="page" style="max-width:none">
+        <div class="grid2">
+          <div class="card" id="c-archive"></div>
+          <div class="card" id="c-mirror"></div>
+        </div>
+
+        <div class="card" id="c-scan"></div>
+
+        <div class="tiles" id="tiles"></div>
+
+        <div class="card" id="c-years">
+          <h2>Photos and videos per year</h2>
+          <div class="chart" id="chart"></div>
+        </div>
+
+        <div class="grid2">
+          <div class="card"><h2>Names and folders</h2><div class="facts" id="f-names"></div></div>
+          <div class="card"><h2>Places</h2><div class="facts" id="f-places"></div></div>
+        </div>
+
+        <div class="grid2">
+          <div class="card"><h2>Where the photos come from</h2><ul class="plain" id="sources"></ul></div>
+          <div class="card" id="c-backup"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section id="p-library" hidden>
+    <aside class="months" id="lib-months" aria-label="Jump to a month"></aside>
+    <div class="libmain">
+      <div class="libbar">
+        <div class="seg" role="group" aria-label="Place" id="lib-place">
+          <button type="button" data-place="" aria-pressed="true">All</button>
+          <button type="button" data-place="yes" aria-pressed="false">With a place</button>
+          <button type="button" data-place="no" aria-pressed="false">No place yet</button>
+        </div>
+        <label class="field">Device <select id="lib-source"></select></label>
+        <label class="field">Type <select id="lib-kind"><option value="">All</option><option value="photo">Photos</option><option value="video">Videos</option><option value="live">Live Photos</option></select></label>
+        <label class="field">Show <select id="lib-mark"><option value="">Everything</option><option value="fav">Favourites</option><option value="best">Best photos</option></select></label>
+        <label class="field">Sort <select id="lib-sort" title="Biggest files first shows what takes the most room on the drive"><option value="">Newest first</option><option value="size">Biggest files first</option></select></label>
+        <input type="search" id="lib-q" class="search" autocomplete="off" spellcheck="false" aria-label="Search the Library" placeholder="Search: place, year, month, device, file name">
+        <button type="button" class="btn" id="lib-select" aria-pressed="false" title="Choose several photos, then mark, export or delete them together">Select</button>
+        <button type="button" class="btn" id="lib-export" title="Copy the original files of your Favourites, Best photos or selected photos into a folder, for a phone">Export…</button>
+        <span class="count" id="lib-count"></span>
+      </div>
+      <div class="selbar" id="lib-sel" hidden>
+        <b id="sel-n">Click the photos you want</b>
+        <button type="button" class="btn" id="sel-fav" disabled>♥ Favourite</button>
+        <button type="button" class="btn" id="sel-best" disabled>★ Best photo</button>
+        <button type="button" class="btn" id="sel-export" disabled>Export…</button>
+        <button type="button" class="btn danger" id="sel-del" disabled>Delete…</button>
+        <span class="spacer"></span>
+        <span class="small">Shift-click picks a row of photos in one month.</span>
+        <button type="button" class="btn" id="sel-clear" disabled>Clear</button>
+        <button type="button" class="btn" id="sel-done">Done</button>
+      </div>
+      <div class="thumbbar" id="lib-thumbs" hidden></div>
+      <div class="timeline" id="lib-tl"></div>
+      <div class="libempty" id="lib-empty" hidden></div>
+    </div>
+  </section>
+
+  <!-- MAP AND PLACES -->
+  <section id="p-map" hidden>
+    <div class="libbar">
+      <div class="seg" role="group" aria-label="View" id="map-view">
+        <button type="button" data-v="map" aria-pressed="true">Map</button>
+        <button type="button" data-v="places" aria-pressed="false">Places</button>
+      </div>
+      <span class="count" id="map-count"></span>
+    </div>
+    <div id="map-wrap">
+      <div id="map"></div>
+      <div class="legend" aria-label="Legend">
+        <span><i class="g"></i>Photo with GPS: exact position</span>
+        <span><i class="a"></i>Placed by the name in the file: town centre</span>
+      </div>
+      <div class="mapmsg" id="map-msg" hidden><div><p id="map-msg-text"></p><button type="button" class="btn primary" id="map-msg-btn">Open Places</button></div></div>
+    </div>
+    <div class="placesview" id="places" hidden>
+      <div class="inner">
+        <p class="lead">Each place name found in your file names is looked up once on the map. Check the matches, correct the wrong ones, and mark names that are not places.</p>
+        <div class="card" id="pl-bar"></div>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Show" id="pl-filter">
+            <button type="button" data-f="all" aria-pressed="true">All</button>
+            <button type="button" data-f="review" aria-pressed="false">To review</button>
+            <button type="button" data-f="skip" aria-pressed="false">Not a place</button>
+          </div>
+          <span class="small" id="pl-count"></span>
+        </div>
+        <div class="card" id="pl-list" style="padding:0"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TRIPS -->
+  <section class="page" id="p-trips" hidden>
+    <div id="tr-list">
+      <div class="row">
+        <h1 class="tr-head">Trips</h1><span class="small" id="tr-count"></span><span class="spacer"></span>
+        <label class="small" hidden><input type="checkbox" id="tr-hidden"> Show hidden trips</label>
+        <button type="button" class="btn" id="tr-homes">Home</button>
+      </div>
+      <div class="card" id="tr-msg" hidden></div>
+      <div class="tripgrid" id="tr-cards"></div>
+    </div>
+    <div id="tr-one" hidden>
+      <div class="row"><button type="button" class="btn" id="tr-back">&#8249; All trips</button></div>
+      <div><h1 class="tr-head" id="tr-title"></h1><p class="lead" id="tr-sub"></p></div>
+      <div class="row" id="tr-acts"></div>
+      <div class="note" id="tr-long" hidden></div>
+      <div id="tr-map"></div>
+      <div id="tr-days"></div>
+    </div>
+  </section>
+
+  <!-- BACKUP -->
+  <section class="page" id="p-backup" hidden>
+    <h1>Backup</h1>
+    <div class="card" id="bk-verdict"></div>
+    <p class="note bad" id="bk-refused" hidden></p>
+    <div class="card" id="bk-job" hidden></div>
+    <div class="card" id="bk-mjob" hidden></div>
+    <p class="note" id="bk-busy" hidden>A scan is running. The backup can start when it has finished.</p>
+    <div class="grid2">
+      <div class="card">
+        <h2>From the iPhone</h2>
+        <p>Copies every new photo and video from the phone into the monthly folders on the main drive, named by date and device. Nothing on the phone is changed.</p>
+        <ol class="steps"><li>Plug the iPhone in with its cable.</li><li>Unlock it, and tap Trust if it asks.</li></ol>
+        <p class="small" id="bk-phone-note" style="margin-bottom:10px" hidden></p>
+        <button type="button" class="btn primary" id="bk-phone" disabled>Back up the iPhone</button>
+      </div>
+      <div class="card">
+        <h2>From an Android phone</h2>
+        <p>Copies every new photo and video from the phone's camera folder (and from its memory card) into the monthly folders on the main drive. Nothing on the phone is changed. A camera on its cable works the same way.</p>
+        <ol class="steps"><li>Plug the phone in with its cable and unlock it.</li><li>In the USB message on the phone, choose <b>File transfer</b>.</li></ol>
+        <p class="small" id="bk-android-note" style="margin-bottom:10px" hidden></p>
+        <button type="button" class="btn primary" id="bk-android" disabled>Back up the Android phone</button>
+      </div>
+      <div class="card">
+        <h2>From a folder</h2>
+        <p>For a camera card, or photos copied off the phone by hand. Photos already in the archive are skipped. The folder itself is not changed.</p>
+        <span class="pick" style="margin:10px 0"><input type="text" id="bk-path" autocomplete="off" spellcheck="false" aria-label="Folder with the new photos" placeholder="Folder with the new photos"><button type="button" class="btn" data-browse="bk-path">Browse…</button></span>
+        <button type="button" class="btn" id="bk-folder" disabled>Import this folder</button>
+      </div>
+      <div class="card">
+        <h2>To the second drive</h2>
+        <p>Copies every file the second drive does not have yet, then checks that each file is on both drives with the same size. Nothing on the second drive is ever replaced or deleted.</p>
+        <div class="row" style="margin:10px 0"><button type="button" class="btn" id="bk-copy" disabled>Copy to the second drive</button></div>
+        <p class="small">Once in a while, compare the contents of both copies byte for byte. It reads everything on both drives, so it takes hours; you can stop it and carry on another day.</p>
+        <div class="row" style="margin-top:10px"><button type="button" class="btn" id="bk-deep" disabled>Compare byte for byte</button></div>
+      </div>
+    </div>
+    <div class="card"><h2>Earlier runs: new photos</h2><div id="bk-runs"></div></div>
+    <div class="card"><h2>Earlier runs: second drive</h2><div id="bk-mruns"></div></div>
+    <div class="card" id="bk-gone-card" hidden><h2>Photos you deleted</h2><p class="small" style="margin-bottom:8px">The latest 100. A photo in the Windows Recycle Bin can be put back from there; scan the archive on Home afterwards.</p><div id="bk-gone"></div></div>
+  </section>
+
+  <!-- DUPLICATES -->
+  <section class="page" id="p-dups" hidden>
+    <h1>Duplicates</h1>
+    <div class="card" id="du-top"></div>
+    <div class="card muted" id="du-none" hidden><p>No duplicates found. Every photo that was compared is on the drive once.</p></div>
+    <div class="card" id="du-exact" hidden></div>
+    <div class="card" id="du-similar" hidden></div>
+  </section>
+
+  <!-- PLACEHOLDERS -->
+  <section class="page" id="p-later" hidden>
+    <h1 id="later-title"></h1>
+    <div class="card muted"><p id="later-text"></p></div>
+  </section>
+
+  <!-- HELP -->
+  <section class="page help" id="p-help" hidden>
+    <h1>Help</h1>
+    <p class="lead">Photo Atlas keeps your photos and videos in one folder on your own drive, copies them to a second drive, and lets you look at them by date, on a map and by trip. Click a heading to open it.</p>
+
+    <details open>
+      <summary>Getting started</summary>
+      <div class="body">
+        <ol>
+          <li>Open <b>Settings</b> and choose your photo folder on the main drive (for example <span class="path">D:\Photos</span>). If you have a second drive, choose the mirror folder on it too.</li>
+          <li>On <b>Home</b>, press <b>Scan the archive</b>. The first scan reads every photo and video once and can take several minutes; later scans only look at what is new. You can stop a scan and carry on later.</li>
+          <li>Open the <b>Library</b> to look at your photos, the <b>Map</b> to see where they were taken, and <b>Backup</b> to bring in new photos and copy everything to the second drive.</li>
+        </ol>
+        <p>Close the window when you are done. The app stops by itself a couple of minutes later.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Bringing in new photos and videos</summary>
+      <div class="body">
+        <p>All of this is on the <b>Backup</b> tab. Every new file goes into a monthly folder and is named by the date it was taken and the device, for example <span class="path">2026\2026_11\2026_11_14_183012_iphone13pro.heic</span>.</p>
+        <table>
+          <tr><th>Where the photos are</th><th>What to do</th></tr>
+          <tr><td>iPhone</td><td>Plug it in with its cable, unlock it, tap <b>Trust</b>, then press <b>Back up the iPhone</b>. The first run copies the whole camera roll; later runs copy only what is new.</td></tr>
+          <tr><td>Camera memory card, USB stick, external drive</td><td>Plug it in. Under <b>From a folder</b>, choose the card (it shows up as a drive) and press <b>Import this folder</b>.</td></tr>
+          <tr><td>Android phone, or a camera on a cable</td><td>Plug it in, unlock it, choose <b>File transfer</b> on the phone, then press <b>Back up the Android phone</b>. See "From an Android phone" below.</td></tr>
+          <tr><td>Photos already on this PC</td><td>Use <b>From a folder</b>.</td></tr>
+        </table>
+        <ul>
+          <li>A photo that is already in your archive is skipped, even under another name.</li>
+          <li>Nothing on the phone, the card or in the folder is changed or deleted, and nothing already in the archive is renamed or overwritten.</li>
+          <li>You can press <b>Stop</b> at any time. What was copied is kept and the next run carries on.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>From an Android phone</summary>
+      <div class="body">
+        <p>An Android phone (and most cameras on a cable) does not show up as a drive, but Windows can read it. The app asks Windows for the photos, so nothing extra has to be installed.</p>
+        <ol>
+          <li>Plug the phone into the PC with its cable and unlock it.</li>
+          <li>On the phone, pull down the notification about USB and choose <b>File transfer</b> (some phones say <b>Transfer files</b> or <b>MTP</b>). With "Charging only" the PC sees an empty phone.</li>
+          <li>On the <b>Backup</b> tab press <b>Back up the Android phone</b>. The first run copies the whole camera folder; later runs copy only what is new.</li>
+        </ol>
+        <ul>
+          <li><b>What is taken:</b> everything in the phone's camera folder (called <span class="path">DCIM</span>), on the phone itself and on its memory card.</li>
+          <li><b>What is not taken:</b> pictures received in chat apps, downloads and, on some phones, screenshots: they are kept in other folders. Photos in the phone's bin are left out too.</li>
+          <li>Nothing on the phone is changed or deleted.</li>
+          <li>Plug in <b>one</b> phone or camera at a time. With two, the app asks you to unplug one.</li>
+          <li>Once a phone has been backed up here, <b>Back up now</b> includes it whenever it is plugged in, and passes over it when it is not.</li>
+          <li>It is slower than a memory card: Windows hands the files over one by one.</li>
+          <li><b>"No Android phone was found":</b> unlock the phone, choose File transfer again, try another cable or USB socket, and check that the phone appears under <b>This PC</b> in Windows' File Explorer.</li>
+          <li>An iPhone is never read this way: use <b>Back up the iPhone</b>.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>The second drive, and "is it safe to delete?"</summary>
+      <div class="body">
+        <p>Choose the mirror folder in <b>Settings</b>. From then on <b>Back up now</b> does everything in one go: new photos from the phone (an iPhone, or an Android phone that was backed up here before), a copy of every file the second drive lacks, and a check that each file is on both drives with the same size.</p>
+        <table>
+          <tr><th>The top line says</th><th>It means</th></tr>
+          <tr><td>Safe to clear Google Photos</td><td>The phone was backed up completely and everything is on both drives.</td></tr>
+          <tr><td>Both drives hold the same files</td><td>The drives match, but no phone has been backed up with this app yet.</td></tr>
+          <tr><td>New photos are not on the second drive yet</td><td>Plug in the second drive and press Back up now.</td></tr>
+          <tr><td>The last iPhone backup did not finish (or: Android phone)</td><td>Plug the phone in and press Back up now.</td></tr>
+          <tr><td>On the main drive only</td><td>No second drive is chosen in Settings.</td></tr>
+          <tr><td>Problem: do not delete anything yet</td><td>The last check found files missing or not the same. They are listed.</td></tr>
+        </table>
+        <ul>
+          <li>Nothing on the second drive is ever replaced. The app adds what is missing there, and removes only the photos you deleted yourself in the app.</li>
+          <li><b>Compare byte for byte</b> reads every file on both drives and says which copy is damaged when two differ. It takes hours on a large archive; you can stop it and it carries on next time.</li>
+          <li><b>Remind me to back up</b> (Settings, off by default) shows a message when the last phone backup is getting old.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Looking at photos: the Library</summary>
+      <div class="body">
+        <ul>
+          <li>Photos and videos are grouped by month, newest first. The list on the left jumps to a month.</li>
+          <li>Filter by <b>With a place / No place yet</b>, by <b>Device</b>, by <b>Type</b> (photos, videos, Live Photos), and with <b>Show</b> (Favourites, Best photos).</li>
+          <li>Type in the search box. Every word must match. A word can be a place (<i>beijing</i>), a year, month or day (<i>2019</i>, <i>november</i>, <i>2019-11-12</i>), a device (<i>canon</i>), part of a file or folder name, <i>video</i>, <i>favourites</i> or <i>best</i>. For example: <i>kyoto 2021 canon</i>.</li>
+          <li><b>Sort</b>: choose <b>Biggest files first</b> to see what takes the most room on the drive, usually long videos. Each tile shows its size, and the top line shows the size of everything listed. The size counts what belongs to a photo (its RAW file, the clip of a Live Photo), because Delete removes those with it. The filters and the search still work, so <b>Type: Videos</b> with this order lists your biggest videos. <b>Newest first</b> brings the months back.</li>
+          <li>Click a photo to open it. A click on the open photo zooms in.</li>
+        </ul>
+        <table>
+          <tr><th>Key</th><th>In the viewer</th></tr>
+          <tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Previous and next</td></tr>
+          <tr><td><kbd>I</kbd></td><td>Details: date, device, place, camera, length, file</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Favourite: put or take away the heart</td></tr>
+          <tr><td><kbd>B</kbd></td><td>Best photo: put or take away the star</td></tr>
+          <tr><td><kbd>S</kbd></td><td>Slideshow, from this photo on</td></tr>
+          <tr><td><kbd>Delete</kbd></td><td>Delete the photo (you are asked first)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
+        </table>
+        <p>Small pictures (thumbnails) are made the first time you see a photo. <b>Make all thumbnails</b> prepares them all, so you can browse with the drive unplugged; opening a photo full size still needs the drive.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Slideshow</summary>
+      <div class="body">
+        <p>A slideshow shows the photos one after the other by itself, on the whole screen. It only shows them; nothing is changed.</p>
+        <ul>
+          <li><b>Start:</b> open a photo and press <b>Slideshow</b> (or the <kbd>S</kbd> key). It starts with that photo and carries on in the order of the list you opened it from.</li>
+          <li><b>Which photos:</b> the ones you were looking at. For a slideshow of your best photos, choose <b>Show: Best photos</b> in the Library first, then open the first one. It works the same from a trip and from the Map.</li>
+          <li><b>How long each photo stays:</b> the small list next to the button (3, 5, 10 or 20 seconds). The app remembers it.</li>
+          <li>A video plays to its end, with its sound, and then the slideshow carries on. A Live Photo is shown as a photo.</li>
+          <li><kbd>Space</kbd> pauses and carries on. <kbd>&larr;</kbd> <kbd>&rarr;</kbd> go back and forward. <kbd>F</kbd> and <kbd>B</kbd> give the heart and the star.</li>
+          <li><kbd>Esc</kbd> or a click on the photo stops it; you are then on that photo in the viewer. It also stops by itself after the last photo.</li>
+          <li>The screen is kept on while it runs.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Favourites and Best photos</summary>
+      <div class="body">
+        <p>Two marks you can give to any photo or video. Use them as you like; one way is the heart for photos you are fond of and the star for the few you would print or show.</p>
+        <ul>
+          <li>Open a photo and press <b>Favourite</b> (or the <kbd>F</kbd> key) for the heart, <b>Best photo</b> (or <kbd>B</kbd>) for the star. Press again to take the mark away. A photo can have both.</li>
+          <li>Marked photos show a small heart or star in their corner, in the Library, on the Map and in Trips.</li>
+          <li>To see only them, open the <b>♥ Favourites</b> or <b>★ Best photos</b> tab at the top. Each is the Library showing only those photos, so the search box, the filters, Select, Export and the slideshow work there too. You can also choose them under <b>Show</b> in the Library, or type <i>favourites</i> or <i>best</i> in the search box (also with other words: <i>best 2019</i>).</li>
+          <li><b>Hearts from the iPhone:</b> when you back up the iPhone, the app also asks the phone which photos have a heart in its Photos app, and gives those a heart here. If the phone does not give that list, the backup carries on without it. A heart you take away here stays away. An Android phone's favourites are not read.</li>
+          <li>The marks are kept in the app's own catalog. Your photo files are not changed, and nothing is sent back to the phone.</li>
+          <li>To mark many photos at once, press <b>Select</b> in the Library, click the photos, then press Favourite or Best photo in the bar that appears.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Deleting photos</summary>
+      <div class="body">
+        <p>Delete removes the photo from your main drive. It is the only thing in the app that deletes a file, and it never happens without a pop-up that you confirm.</p>
+        <ul>
+          <li><b>One photo:</b> open it and press <b>Delete…</b> (or the <kbd>Delete</kbd> key).</li>
+          <li><b>Several photos:</b> in the Library press <b>Select</b>, click the photos (Shift-click picks a row of photos in one month), then press <b>Delete…</b>. At most 500 at a time. <b>Done</b> leaves Select.</li>
+          <li><b>The pop-up</b> names the photos and anything that goes with them: the RAW file of a photo, the clip of a Live Photo, an edit file. It also says where they go. Cancel is always the safe button.</li>
+          <li><b>Where they go:</b> into the <b>Windows Recycle Bin</b>, when the drive has one (built-in drives and USB hard drives do). From there you can put a photo back until the bin is emptied; scan the archive on Home afterwards and it is in the Library again. A memory stick, a memory card or a network folder has no Recycle Bin: the pop-up then says in red that the photo is removed for good.</li>
+          <li><b>The second drive:</b> its copy stays until the next <b>Back up now</b>, which removes it there too. Until then it is your safety net. The Backup page says how many are waiting.</li>
+          <li><b>The iPhone:</b> nothing is deleted on the phone, and a later iPhone backup does not bring a deleted photo back.</li>
+          <li>The main drive must be plugged in, and no backup or scan may be running.</li>
+          <li>The Backup page keeps a list, <b>Photos you deleted</b>: what, when, and where it went.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Duplicates</summary>
+      <div class="body">
+        <p>The <b>Duplicates</b> page finds photos that are on the drive more than once, and lets you delete the ones you do not want. Press <b>Look for duplicates</b>. The first search reads every photo once, so on a big archive it takes a long time; you can press Stop and carry on another day, because what was compared is kept. Later searches only look at what is new.</p>
+        <ul>
+          <li><b>Exact copies</b> are the same file twice, down to the last byte (for example <i>photo.jpg</i> and <i>photo_2.jpg</i>). The app proposes which one to keep, shown with a green frame: the copy that has its RAW file or clip, that sits in its month folder, with the plainest name. Press <b>Keep this one</b> under another copy to change that. <b>Delete the other copy…</b> clears one group; <b>Delete all extra copies…</b> clears them all (500 at a time).</li>
+          <li><b>Look-alikes</b> are pictures that look the same but are not the same file: a photo saved again smaller, or sent through a chat app. Two shots taken a moment apart can look the same too, so here <b>nothing is chosen for you</b>. Click a photo to see it large, tick <b>Delete</b> under the ones you do not want, then press <b>Delete the ticked…</b>. If they are different photos, press <b>These are different photos</b> and the group is not shown again.</li>
+          <li><b>At least one photo of every group stays.</b> The app does not let you tick them all.</li>
+          <li><b>Deleting works as everywhere else:</b> a pop-up lists the files and says which photo you keep; they go to the Windows Recycle Bin when the drive has one; an iPhone backup does not bring them back; the Backup page lists them.</li>
+          <li><b>Hearts and stars</b> on a deleted duplicate move to the photo you keep.</li>
+          <li><b>The second drive:</b> a duplicate's copy is removed there at a <b>Back up now</b>, but only once the photo you kept is on the second drive too.</li>
+          <li>Videos are only found as exact copies, not as look-alikes.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Export for phone</summary>
+      <div class="body">
+        <p>Export copies chosen photos into a folder, so that you can put them on a phone. You get the <b>original files</b>: full quality and size, not converted, not made smaller. Nothing in your archive is changed.</p>
+        <ul>
+          <li><b>What to export:</b> in the Library press <b>Export…</b> and choose <b>All Favourites</b> or <b>All Best photos</b>. For your own choice, press <b>Select</b>, click the photos (at most 500 at a time), then press <b>Export…</b> in the bar.</li>
+          <li><b>Where to:</b> choose a folder with <b>Browse…</b>. To make a new folder, choose where it goes and type its name at the end. The app remembers the folder for next time. It must be a folder of its own, not inside your photo archive or its copy on the second drive.</li>
+          <li><b>Nothing in that folder is replaced.</b> A photo that is already there is not copied again, so you can export into the same folder as often as you like. If another file has the same name, the copy is called <i>name (2).jpg</i>.</li>
+          <li><b>RAW files and Live Photo clips</b> are left out unless you tick the box. A phone does not need a RAW file; tick the box when you want the clip of a Live Photo too.</li>
+          <li>iPhone photos stay as they are (HEIC). A photo taken with a camera stays JPG.</li>
+          <li><b>Stop</b> is safe: what was copied is kept, and no half-copied file is left.</li>
+          <li><b>From the folder to the phone:</b> that step is yours, with what you already use. For example sync the folder to an iPhone with the Apple Devices app, or upload it to iCloud Photos or Google Photos. The app does not send anything to the phone or to the internet.</li>
+          <li>The main drive must be plugged in, and no backup or scan may be running.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Videos and Live Photos</summary>
+      <div class="body">
+        <ul>
+          <li>Videos sit in the Library, on the Map and in Trips next to the photos. Their tile shows a play mark and the length. Click one to play it; drag the bar to jump.</li>
+          <li>A video's tile gets its picture the first time the app can play it. Until then it shows the word Video.</li>
+          <li>If a video cannot be played inside the app, a button opens it in the Windows player. This is common for iPhone videos (HEVC) on a PC without Microsoft's <b>HEVC Video Extensions</b>, and for older AVI and WMV files.</li>
+          <li>A Live Photo has a <b>LIVE</b> mark. Open it and press <b>Play Live Photo</b> to see its short clip.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>The Map and Places</summary>
+      <div class="body">
+        <ul>
+          <li><b>Solid circles and picture pins</b> are photos and videos that carry their own GPS position. A circle with a number is a group: click it to zoom in.</li>
+          <li><b>Dashed circles</b> are photos without GPS, placed by the place name in their file name (<span class="path">..._canon_Beijing.jpg</span>). They sit on the town centre, so the spot is approximate.</li>
+          <li>Click a pin or a circle to open those photos. In the viewer, <b>Show on map</b> takes you to the photo's spot.</li>
+          <li><b>Map &gt; Places</b> lists every place name found in your file names. Press <b>Look up</b> once; then check the matches. <b>Change</b> lets you search again or click the map; <b>Not a place</b> is for names of people or events.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Trips</summary>
+      <div class="body">
+        <ul>
+          <li>A trip is two or more days in a row with photos more than 50 km from home. The app finds them by itself once it knows where home is.</li>
+          <li>If you have lived in several towns, add each as a home (the <b>Home</b> button, or Settings). A very long trip offers <b>I lived here</b>.</li>
+          <li>Open a trip to see its map and its photos day by day. <b>Rename</b> gives it your own title; <b>Hide this trip</b> takes it off the list.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Which files the app can show</summary>
+      <div class="body">
+        <table>
+          <tr><th>Kind of file</th><th>In the app</th></tr>
+          <tr><td>JPG, PNG</td><td>Shown as they are.</td></tr>
+          <tr><td>HEIC (iPhone), TIFF</td><td>Shown. HEIC needs the package that Setup installs.</td></tr>
+          <tr><td>RAW (CR2, DNG)</td><td>Shown through the JPG with the same name, when there is one. A RAW file on its own is listed, kept and backed up, but has no picture.</td></tr>
+          <tr><td>MP4, MOV</td><td>Played in the app when Windows can decode them; otherwise opened in the Windows player.</td></tr>
+          <tr><td>AVI, WMV</td><td>Listed with the videos; usually opened in the Windows player.</td></tr>
+          <tr><td>Anything else in the photo folder</td><td>Counted, kept and copied to the second drive, but not shown as a picture.</td></tr>
+        </table>
+        <p>Every file in the photo folder is backed up to the second drive, whether the app can show it or not.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>What the app does to your files, and what leaves your PC</summary>
+      <div class="body">
+        <ul>
+          <li>Nothing already on either drive is renamed, moved or changed, and nothing on the phone (iPhone or Android) is touched. The app deletes a photo only when you press Delete and confirm it (see "Deleting photos").</li>
+          <li>On the main drive the app adds new photos from a backup, a waiting folder <span class="path">_incoming</span> and a copy of its catalog in <span class="path">_photoatlas</span>. On the second drive it adds the files that drive lacks.</li>
+          <li>The only other place the app writes photos to is the folder you choose in <b>Export…</b>. It adds copies there and never replaces or removes a file of yours.</li>
+          <li>The internet is used for two things only: the map background, and looking up a place name (only the name is sent, for example "Delft"). Photos, file names, dates and positions never leave the PC.</li>
+          <li>Your settings, the catalog, the thumbnails and a log file are kept apart from the app, in your own folder: <span class="path" id="help-data">…</span></li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>If something goes wrong</summary>
+      <div class="body">
+        <table>
+          <tr><th>What you see</th><th>What to do</th></tr>
+          <tr><td>Nothing happens when you double-click the shortcut</td><td>Start <span class="path">Photo Atlas.bat</span> in the app's folder instead. The log file <span class="path">photoatlas.log</span> in your data folder (see above) says what went wrong.</td></tr>
+          <tr><td>"Dates and GPS are read from JPG files only"</td><td>Run <span class="path">Setup.bat</span> again.</td></tr>
+          <tr><td>"No iPhone was found", or no iPhone driver</td><td>Check the cable, unlock the phone, tap Trust, and install the free Apple Devices app from the Microsoft Store. If it still fails, copy the photos off the phone with Windows and use From a folder.</td></tr>
+          <tr><td>"No Android phone was found"</td><td>Unlock the phone, choose File transfer in its USB message, try another cable or USB socket, and check that the phone shows under This PC in Windows' File Explorer. If it still fails, copy the photos off the phone with Windows and use From a folder.</td></tr>
+          <tr><td>"The second drive is not connected"</td><td>Plug it in and check the mirror folder in Settings.</td></tr>
+          <tr><td>A video says Windows cannot play it</td><td>Press Open in the Windows player. To play iPhone videos inside the app, install Microsoft's HEVC Video Extensions.</td></tr>
+          <tr><td>The map is grey, or a lookup cannot reach the search</td><td>Check the internet connection and try again.</td></tr>
+          <tr><td>No dashed circles on the map</td><td>They need place names in the file names, and a lookup in Map &gt; Places.</td></tr>
+          <tr><td>No trips, or one trip that lasts months</td><td>Check Home on the Trips tab. If you lived there, open the trip and press I lived here.</td></tr>
+        </table>
+      </div>
+    </details>
+    <p class="small" id="help-about"></p>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="page" id="p-settings" hidden>
+    <h1>Settings</h1>
+    <form id="form" novalidate>
+      <label class="f">Photo folder on the main drive
+        <span class="hint">The folder that holds the year folders, for example D:\Photos.</span>
+        <span class="pick"><input type="text" id="s-archive" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-browse="s-archive">Browse…</button></span>
+        <span class="err" id="e-archive"></span>
+      </label>
+      <label class="f">Mirror folder on the second drive
+        <span class="hint">Optional. Leave empty until you have the second drive.</span>
+        <span class="pick"><input type="text" id="s-mirror" autocomplete="off" spellcheck="false"><button type="button" class="btn" data-browse="s-mirror">Browse…</button></span>
+        <span class="err" id="e-mirror"></span>
+      </label>
+      <div class="f">
+        <label style="font-weight:600"><input type="checkbox" id="s-remind"> Remind me to back up</label>
+        <span class="hint">Adds one daily task to Windows. It shows a message when the last phone backup is older than the number of days below, and offers to open the app. Unticking this removes the task again. Nothing else on the PC is changed.</span>
+        <label class="hint" style="display:flex;align-items:center;gap:8px">Remind after <input type="number" id="s-remind_days" min="1" max="365" style="width:80px"> days without an iPhone backup</label>
+        <span class="err" id="e-remind_days"></span>
+        <span class="err" id="s-warning"></span>
+      </div>
+      <div class="f">
+        <span style="font-weight:600">Home, for Trips</span>
+        <span class="hint">A trip is two or more days in a row with photos more than 50 km from home. Add every place you live or have lived.</span>
+        <div class="row"><span id="s-homes"></span><button type="button" class="btn" id="s-homes-btn">Change…</button></div>
+      </div>
+      <details>
+        <summary class="small">Advanced</summary>
+        <label class="f" style="margin-top:12px">Port
+          <span class="hint">The address the app uses on this PC. Change it only if another program uses 8000. Takes effect the next time the app starts.</span>
+          <input type="number" id="s-port" min="1024" max="65535" style="width:120px">
+          <span class="err" id="e-port"></span>
+        </label>
+      </details>
+      <div class="row"><button class="btn primary" type="submit">Save</button><span id="saved" class="state ok" hidden>Saved</span></div>
+    </form>
+    <p class="small" id="about"></p>
+  </section>
+</main>
+
+<div id="viewer" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+  <header>
+    <span class="name" id="v-name"></span><span class="date" id="v-date"></span>
+    <span class="spacer"></span>
+    <button type="button" class="vbtn" id="v-live" hidden>Play Live Photo</button>
+    <button type="button" class="vbtn" id="v-fav" aria-pressed="false" title="Favourite (F)">♡ Favourite</button>
+    <button type="button" class="vbtn" id="v-best" aria-pressed="false" title="Best photo (B)">☆ Best photo</button>
+    <button type="button" class="vbtn" id="v-play" title="Slideshow (S): shows the photos one after the other, from this one on">▶ Slideshow</button>
+    <select class="vsel" id="v-pace" aria-label="Seconds for each photo in the slideshow" title="How long each photo stays in the slideshow">
+      <option value="3">3 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="20">20 s</option>
+    </select>
+    <button type="button" class="vbtn" id="v-map">Show on map</button>
+    <button type="button" class="vbtn" id="v-info" aria-pressed="false">Details</button>
+    <button type="button" class="vbtn del" id="v-del" title="Delete (Delete key). You are asked before anything is deleted.">Delete…</button>
+    <button type="button" class="vbtn" id="v-close">Close</button>
+  </header>
+  <div class="vbody">
+    <div class="vwrap">
+      <div id="v-stage">
+        <img id="v-img" alt="" hidden>
+        <video id="v-video" controls playsinline preload="metadata" hidden></video>
+        <div id="v-note" hidden><p id="v-msg"></p><button type="button" class="vbtn" id="v-open" hidden>Open in the Windows player</button></div>
+      </div>
+      <button type="button" class="vnav" id="v-prev" aria-label="Previous photo">&#8249;</button>
+      <button type="button" class="vnav" id="v-next" aria-label="Next photo">&#8250;</button>
+      <div id="v-tip" role="status" hidden></div>
+    </div>
+    <aside id="v-panel" hidden><dl id="v-dl"></dl></aside>
+  </div>
+</div>
+
+<dialog id="deldlg" aria-labelledby="dd-title">
+  <div class="dlg">
+    <header><b id="dd-title"></b></header>
+    <div class="dd-body">
+      <ul id="dd-list"></ul>
+      <p id="dd-how"></p>
+      <p class="small" id="dd-more"></p>
+      <p class="err" id="dd-err" hidden></p>
+    </div>
+    <footer><button type="button" class="btn" id="dd-cancel">Cancel</button><button type="button" class="btn danger" id="dd-go">Delete</button></footer>
+  </div>
+</dialog>
+
+<dialog id="exdlg" aria-labelledby="ex-title">
+  <div class="dlg">
+    <header><b id="ex-title">Export for phone</b></header>
+    <div class="dd-body">
+      <p>Copies the <b>original files</b>, in full quality and size, into a folder. From there you can put them on a phone. Nothing in your archive is changed.</p>
+      <div class="ex-what" id="ex-what" role="radiogroup" aria-label="Which photos"></div>
+      <div><label for="ex-folder">Copy them into this folder</label>
+        <span class="pick" style="margin-top:4px"><input type="text" id="ex-folder" autocomplete="off" spellcheck="false" placeholder="For example C:\Users\you\Pictures\For the phone"><button type="button" class="btn" data-browse="ex-folder">Browse…</button></span>
+        <p class="small" style="margin-top:4px">To make a new folder, choose where it goes and add its name at the end. Photos that are already in the folder are not copied again.</p></div>
+      <label><input type="checkbox" id="ex-attached"> Also copy the RAW files and Live Photo clips that belong to them</label>
+      <p class="small" id="ex-sum"></p>
+      <div id="ex-prog" hidden></div>
+      <p id="ex-done" hidden></p>
+      <p class="err" id="ex-err" hidden></p>
+    </div>
+    <footer><button type="button" class="btn" id="ex-close">Close</button><button type="button" class="btn primary" id="ex-go">Export</button></footer>
+  </div>
+</dialog>
+
+<dialog id="placedlg">
+  <div class="dlg">
+    <header><b id="pd-title"></b></header>
+    <div class="pl-dlg">
+      <form class="pick" id="pd-form"><input type="text" id="pd-q" autocomplete="off" aria-label="Search for a place"><button class="btn" type="submit">Search</button></form>
+      <div class="pl-results" id="pd-results"></div>
+      <div id="pl-map"></div>
+      <p class="small">Pick a result, or click the map to set the spot yourself. Searching sends only the words you type to OpenStreetMap.</p>
+    </div>
+    <footer><button type="button" class="btn" id="pd-cancel">Cancel</button><button type="button" class="btn primary" id="pd-save" disabled>Use this place</button></footer>
+  </div>
+</dialog>
+
+<dialog id="homedlg">
+  <div class="dlg">
+    <header><b>Home</b></header>
+    <div class="pl-dlg">
+      <p class="small">Trips are days with photos more than 50 km from home. Add every place you live or have lived, so that the years spent there are not listed as one long trip.</p>
+      <div id="hd-list"></div>
+      <div class="row"><button type="button" class="btn" id="hd-add">Add a place…</button></div>
+    </div>
+    <footer><button type="button" class="btn primary" id="hd-close">Done</button></footer>
+  </div>
+</dialog>
+
+<dialog id="browser">
+  <div class="dlg">
+    <header><button type="button" class="btn" id="b-up">Up</button><span class="path" id="b-path"></span></header>
+    <div class="list" id="b-list"></div>
+    <footer><button type="button" class="btn" id="b-cancel">Cancel</button><button type="button" class="btn primary" id="b-choose">Choose this folder</button></footer>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const num = n => Number(n || 0).toLocaleString("en-GB");
+const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+function size(bytes){
+  if (bytes == null) return "";
+  const units = ["bytes","KB","MB","GB","TB"]; let v = bytes, i = 0;
+  while (v >= 1000 && i < units.length - 1){ v /= 1000; i++; }
+  return (v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)) + " " + units[i];
+}
+function when(iso){
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"}) + ", " +
+         d.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit"});
+}
+/* build elements without ever putting data into HTML text */
+function h(tag, props, ...kids){
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})){
+    if (k === "class") el.className = v;
+    else if (k === "style") el.style.cssText = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+async function api(path, body){
+  const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  return r.json();
+}
+
+/* ---------- tabs ---------- */
+const LATER = {
+  phone: ["Phone", "Not built yet. Picking old photos, giving them a place and sending them to the iPhone is set aside for now."],
+  organise: ["Organise", "Not built yet. Preview, apply and undo for tidy-ups such as label fixes is set aside for now."],
+};
+let current = "home";
+function go(tab){
+  current = tab;
+  for (const b of document.querySelectorAll(".tab")) b.toggleAttribute("aria-current", false), b.dataset.tab === tab && b.setAttribute("aria-current", "page");
+  $("p-home").hidden = tab !== "home";
+  $("p-settings").hidden = tab !== "settings";
+  $("p-help").hidden = tab !== "help";
+  if (tab === "help") loadHelp();
+  const lib = tab === "library" || tab === "fav" || tab === "best";   // Favourites and Best photos are the Library, showing one mark
+  $("p-library").hidden = !lib;
+  $("p-map").hidden = tab !== "map";
+  document.body.classList.toggle("wide", lib || tab === "map");
+  if (lib) Lib.open(tab === "library" ? "" : tab); else Lib.close();
+  if (tab === "map") MapView.open(); else MapView.close();
+  $("p-backup").hidden = tab !== "backup";
+  if (tab === "backup") Backup.open(); else Backup.close();
+  $("p-trips").hidden = tab !== "trips";
+  if (tab === "trips") Trips.open();
+  $("p-dups").hidden = tab !== "dups";
+  if (tab === "dups") Dups.open(); else Dups.close();
+  $("p-later").hidden = !(tab in LATER);
+  if (tab in LATER){ $("later-title").textContent = LATER[tab][0]; $("later-text").textContent = LATER[tab][1]; }
+  if (tab === "settings") loadSettings();
+  if (tab === "home") refresh();
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-tab],[data-go]");
+  if (t) go(t.dataset.tab || t.dataset.go);
+});
+
+/* ---------- home ---------- */
+let status = null, timer = null;
+async function refresh(){
+  clearTimeout(timer);
+  try { status = await api("/api/status"); renderHome(); }
+  catch (e) { /* the app was closed; keep the last view */ }
+  const fast = status && status.scan.state === "running";
+  timer = setTimeout(refresh, fast ? 1000 : 20000);
+}
+function driveCard(el, title, st, emptyText){
+  el.replaceChildren(h("h2", null, title));
+  if (!st.set){ el.append(h("p", {class:"state none"}, "Not set"), h("p", {class:"small", style:"margin-top:6px"}, emptyText)); return; }
+  el.append(h("p", {class:"state " + (st.connected ? "ok" : "off")}, st.connected ? "Connected" : "Not connected"),
+            h("p", {class:"path", style:"margin-top:6px"}, st.path));
+  if (st.connected && st.total){
+    const used = st.total - st.free;
+    el.append(h("div", {class:"meter", role:"img", "aria-label": pct(used, st.total) + "% of the drive is used"}, h("i", {style:"width:" + pct(used, st.total) + "%"})),
+              h("p", {class:"small"}, size(st.free) + " free of " + size(st.total)));
+  } else if (!st.connected){
+    el.append(h("p", {class:"small", style:"margin-top:6px"}, "Plug in the drive, or change the folder in Settings."));
+  }
+}
+function fact(label, n, total, hint){
+  return h("div", {class:"fact"},
+    h("div", {class:"top"}, h("span", null, label), h("span", {class:"n"}, num(n), total != null ? h("span", null, " of " + num(total) + " (" + pct(n, total) + "%)") : null)),
+    total != null ? h("div", {class:"meter", style:"margin:6px 0 0"}, h("i", {style:"width:" + pct(n, total) + "%"})) : null,
+    hint ? h("p", {class:"small", style:"margin-top:4px"}, hint) : null);
+}
+function scanCard(){
+  const s = status.scan, lib = status.library, el = $("c-scan");
+  el.replaceChildren(h("h2", null, "Catalog"));
+  if (s.state === "running"){
+    const known = s.stage === "read" && s.total > 0;
+    const text = s.stage === "look" ? "Looking through the folders: " + num(s.done) + " files so far"
+               : s.stage === "read" ? "Reading dates and places: " + num(s.done) + " of " + num(s.total)
+               : s.message;
+    el.append(h("p", null, text),
+              h("div", {class:"progress" + (known ? "" : " busy")}, h("i", {style:"width:" + (known ? pct(s.done, s.total) : 30) + "%"})),
+              h("div", {class:"row"}, h("button", {class:"btn", onclick: async () => { await api("/api/scan/cancel", {}); refresh(); }}, "Stop"),
+                h("span", {class:"small"}, "Safe to stop: the next scan carries on where this one ended.")));
+    return;
+  }
+  const last = lib.last_scan;
+  el.append(h("p", null, last ? "Last scan: " + when(last.finished) + " · " + num(last.seen) + " files on the drive"
+                              : "The archive has not been scanned yet."));
+  if (s.state === "error") el.append(h("p", {class:"note bad", style:"margin-top:8px"}, s.message));
+  if (s.state === "cancelled") el.append(h("p", {class:"note", style:"margin-top:8px"}, "Scan stopped. What was read so far is kept."));
+  if (s.state === "done" && s.result){
+    const r = s.result;
+    el.append(h("p", {class:"note", style:"margin-top:8px"},
+      "Scan finished: " + num(r.added) + " new, " + num(r.moved) + " moved or renamed, " + num(r.changed) + " changed, " + num(r.missing) + " no longer on the drive." + (r.warning ? " " + r.warning : "")));
+  }
+  if (lib.unread > 0 && s.state !== "running")
+    el.append(h("p", {class:"small", style:"margin-top:8px"}, num(lib.unread) + " photos and videos have not been read yet. Scan again to finish."));
+  el.append(h("div", {class:"row", style:"margin-top:12px"},
+    h("button", {class:"btn primary", disabled: !status.archive.connected, onclick: startScan}, last ? "Scan again" : "Scan the archive"),
+    h("span", {class:"small"}, status.archive.connected ? "Only reads the drive. Nothing is renamed, moved or deleted." : "Connect the archive drive to scan.")));
+  if (status.reader !== "exifread")
+    el.append(h("p", {class:"small", style:"margin-top:8px"}, "Dates and GPS are read from JPG files only, because the exifread package is not installed. Run Setup to add HEIC and Canon RAW."));
+}
+async function startScan(){
+  const r = await api("/api/scan/start", {});
+  if (r.error) alert(r.error);
+  refresh();
+}
+function yearChart(years){
+  const el = $("chart");
+  if (!years.length){ el.replaceChildren(h("p", {class:"small"}, "Nothing to show yet.")); return; }
+  const first = +years[0].year, last = +years[years.length - 1].year, by = {};
+  for (const y of years) by[y.year] = y;
+  const rows = [];
+  for (let y = first; y <= last; y++) rows.push(by[y] || {year:String(y), photos:0, videos:0});
+  const max = Math.max(...rows.map(r => r.photos + r.videos), 1);
+  const step = niceStep(max), top = Math.ceil(max / step) * step;
+  const tip = h("div", {class:"tip", hidden:true});
+  const plot = h("div", {class:"plot"});
+  for (let v = step; v <= top; v += step) plot.append(h("div", {class:"gridline", style:"bottom:" + (100 * v / top) + "%"}, h("span", null, num(v))));
+  const every = Math.ceil(rows.length / 14);
+  const xaxis = h("div", {class:"xaxis", "aria-hidden":"true"});
+  rows.forEach((r, i) => {
+    const total = r.photos + r.videos;
+    const text = r.year + ": " + num(r.photos) + " photos, " + num(r.videos) + " videos";
+    const col = h("button", {class:"col", type:"button", "aria-label": text}, h("i", {style:"height:" + (100 * total / top) + "%"}));
+    const show = () => { tip.textContent = text; tip.hidden = false;
+      tip.style.left = (col.offsetLeft + plot.offsetLeft + col.offsetWidth / 2) + "px";
+      tip.style.top = (plot.offsetTop + plot.offsetHeight * (1 - total / top) - 8) + "px"; };
+    col.addEventListener("mouseenter", show); col.addEventListener("focus", show);
+    col.addEventListener("mouseleave", () => tip.hidden = true); col.addEventListener("blur", () => tip.hidden = true);
+    plot.append(col);
+    xaxis.append(h("span", null, i % every === 0 ? r.year : ""));
+  });
+  const table = h("details", {class:"table"}, h("summary", null, "Show as a table"),
+    h("table", null, h("thead", null, h("tr", null, h("th", null, "Year"), h("th", null, "Photos"), h("th", null, "Videos"))),
+      h("tbody", null, rows.map(r => h("tr", null, h("td", null, r.year), h("td", null, num(r.photos)), h("td", null, num(r.videos)))))));
+  el.replaceChildren(plot, xaxis, tip, table);
+}
+function niceStep(max){
+  const raw = max / 3, mag = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
+  for (const m of [1, 2, 5, 10]) if (raw <= m * mag) return Math.max(1, m * mag);
+  return 10 * mag;
+}
+/* the health checks: an icon with a spoken label, then the sentence */
+const LEVEL = {ok: "Good", warn: "Needs attention", bad: "Problem", none: "Not yet"};
+function healthList(checks){
+  return h("ul", {class: "health"}, checks.map(c => h("li", null,
+    h("span", {class: "state " + c.level, role: "img", "aria-label": LEVEL[c.level]}), h("span", null, c.text))));
+}
+function renderHome(){
+  $("welcome").hidden = status.configured;
+  $("home").hidden = !status.configured;
+  if (!status.configured) return;
+  const lib = status.library;
+  driveCard($("c-archive"), "Main drive (archive)", status.archive, "");
+  driveCard($("c-mirror"), "Second drive (mirror)", status.mirror, "Add the mirror folder in Settings when you have the second drive. Until then your photos on this drive exist in one place only.");
+  scanCard();
+  const range = lib.first ? lib.first.slice(0, 4) + (lib.last.slice(0, 4) !== lib.first.slice(0, 4) ? " to " + lib.last.slice(0, 4) : "") : "";
+  $("tiles").replaceChildren(
+    h("div", {class:"tile"}, h("div", {class:"v"}, num(lib.photos)), h("div", {class:"k"}, "photos")),
+    h("div", {class:"tile"}, h("div", {class:"v"}, num(lib.videos)), h("div", {class:"k"}, "videos")),
+    h("div", {class:"tile"}, h("div", {class:"v"}, size(lib.media_bytes) || "0"), h("div", {class:"k"}, "photos and videos on the drive")),
+    h("div", {class:"tile"}, h("div", {class:"v"}, range || "–"), h("div", {class:"k"}, "years covered")));
+  $("c-years").hidden = !lib.media;
+  yearChart(lib.years);
+  $("f-names").replaceChildren(
+    fact("Named by the convention", lib.conforms, lib.media, "For example 2019_11_12_143005_canon_Beijing.jpg"),
+    fact("In monthly folders (year\\year_month)", lib.in_month, lib.media),
+    fact("No reliable date", lib.undated, null),
+    lib.other ? fact("Other files (sidecars, documents, system files)", lib.other, null) : null);
+  $("f-places").replaceChildren(
+    fact("Place in the file name", lib.labelled, lib.media),
+    fact("GPS position in the file", lib.gps, lib.media),
+    fact("Either one: can go on the map", lib.placed, lib.media),
+    fact("No place yet", lib.media - lib.placed, null));
+  const hl = status.health;
+  $("c-backup").replaceChildren(h("h2", null, "Backup"),
+    h("p", {class: "state " + hl.verdict.level}, hl.verdict.title),
+    healthList(hl.checks),
+    h("div", {class: "row", style: "margin-top:12px"}, h("button", {type: "button", class: "btn", "data-go": "backup"}, "Open Backup")));
+  $("sources").replaceChildren(...(lib.sources.length ? lib.sources.map(s => h("li", null, h("span", null, s.source), h("span", {class:"n"}, num(s.n))))
+                                                      : [h("li", {class:"small"}, "Nothing to show yet.")]));
+}
+
+/* ---------- settings ---------- */
+async function loadSettings(){
+  const s = await api("/api/settings");
+  $("s-archive").value = s.archive; $("s-mirror").value = s.mirror; $("s-port").value = s.port;
+  $("s-remind").checked = s.remind; $("s-remind_days").value = s.remind_days;
+  $("s-homes").textContent = Trips.homesText(s.homes);
+  $("s-homes-btn").onclick = () => Trips.editHomes(homes => { $("s-homes").textContent = Trips.homesText(homes); });
+  $("saved").hidden = true; $("s-warning").textContent = "";
+  for (const k of ["archive", "mirror", "port", "remind_days"]) setError(k, "");
+  if (status) $("about").textContent = "Photo Atlas " + status.version + ". Your photos stay on this computer. Your settings, catalog and thumbnails are kept in " + status.data;
+}
+
+/* ---------- help ---------- */
+async function loadHelp(){
+  if (!status){ try { status = await api("/api/status"); } catch (e) { return; } }
+  $("help-data").textContent = status.data;
+  $("help-about").textContent = "Photo Atlas " + status.version;
+}
+function setError(key, text){
+  $("e-" + key).textContent = text || "";
+  $("s-" + key).setAttribute("aria-invalid", text ? "true" : "false");
+}
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const r = await api("/api/settings", {archive: $("s-archive").value, mirror: $("s-mirror").value, port: $("s-port").value,
+                                        remind: $("s-remind").checked, remind_days: $("s-remind_days").value});
+  for (const k of ["archive", "mirror", "port", "remind_days"]) setError(k, r.errors && r.errors[k]);
+  $("saved").hidden = !r.ok;
+  $("s-warning").textContent = (r.ok && r.warning) || "";
+  if (r.ok){ $("s-archive").value = r.settings.archive; $("s-mirror").value = r.settings.mirror; $("s-remind").checked = r.settings.remind; refresh(); }
+});
+
+/* folder chooser */
+let browseFor = null, browsePath = "";
+async function browseTo(path){
+  const r = await api("/api/browse?path=" + encodeURIComponent(path));
+  browsePath = r.path;
+  $("b-path").textContent = r.path || "This PC";
+  $("b-up").disabled = r.parent == null;
+  $("b-up").onclick = () => browseTo(r.parent);
+  $("b-choose").disabled = !r.path;
+  $("b-list").replaceChildren(...(r.error ? [h("p", {class:"small", style:"padding:8px"}, r.error)]
+    : r.folders.length ? r.folders.map(f => h("button", {type:"button", onclick: () => browseTo(f.path)}, f.name))
+    : [h("p", {class:"small", style:"padding:8px"}, "No folders inside this one.")]));
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-browse]");
+  if (!b) return;
+  browseFor = $(b.dataset.browse);
+  $("browser").showModal();
+  browseTo(browseFor.value.trim());
+});
+$("b-cancel").onclick = () => $("browser").close();
+$("b-choose").onclick = () => { browseFor.value = browsePath; $("browser").close(); };
+
+</script>
+<script src="/static/vendor/leaflet.js"></script>
+<script src="/static/vendor/leaflet.markercluster.js"></script>
+<script src="/static/library.js"></script>
+<script src="/static/map.js"></script>
+<script src="/static/backup.js"></script>
+<script src="/static/trips.js"></script>
+<script src="/static/duplicates.js"></script>
+<script>go("home");</script>
+</body>
+</html>
