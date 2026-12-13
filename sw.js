@@ -2,18 +2,20 @@
    - Site files: network first (so updates show up at once), saved copy when offline.
    - Fonts: saved copy first. Libraries are part of the site (vendor/).
    - Map tiles: saved as you view them, up to a limit.
-   - Supabase requests are never cached. */
-const V = '1.3';
-const SHELL = 'shell-' + V, LIBS = 'libs-' + V, TILES = 'tiles-' + V;
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png',
-  'guide/', 'guide/index.html', 'guide/engine.js', 'guide/styles.css', 'config.js', 'vendor/supabase.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
-  'flights/', 'flights/index.html', 'flights/flights.js', 'flights/countries.js'];
+   - Supabase requests and exchange rates are never cached here.
+   - The version number comes from version.js: change it there and every device refreshes its saved copy. */
+importScripts('version.js');
+const V = self.APP_VERSION || 'dev';
+const SHELL = 'shell-' + V, LIBS = 'libs-' + V, TILES = 'tiles-1', FILES = 'tripfiles';   // map tiles and saved tickets survive an update
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'version.js', 'theme.js', 'lib.js', 'account.js', 'privacy.html', 'map.js', 'plan.js', 'world.js', 'mylist.js', 'data/world.js', 'data/destinations.js',
+  'guide/', 'guide/index.html', 'guide/engine.js', 'guide/styles.css', 'config.js', 'vendor/supabase.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/sortable.min.js',
+  'flights/', 'flights/index.html', 'flights/flights.js', 'flights/countries.js', 'flights/airports.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![SHELL, LIBS, TILES].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![SHELL, LIBS, TILES, FILES].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 async function trim(name, max) { const c = await caches.open(name), ks = await c.keys(); for (let i = 0; i < ks.length - max; i++) await c.delete(ks[i]); }
@@ -45,7 +47,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (u.hostname.endsWith('.supabase.co')) return;
   if (u.origin === self.location.origin) { e.respondWith(networkFirst(req)); return; }
-  if (u.hostname === 'tile.openstreetmap.org') { e.respondWith(cacheFirst(req, TILES, 900)); return; }
-  if (u.hostname === 'services.arcgisonline.com') { e.respondWith(cacheFirst(req, TILES, 900)); return; }
+  if (u.hostname === 'tile.openstreetmap.org') { e.respondWith(cacheFirst(req, TILES, 2000)); return; }
+  if (u.hostname === 'services.arcgisonline.com') { e.respondWith(cacheFirst(req, TILES, 2000)); return; }
   if (['fonts.googleapis.com', 'fonts.gstatic.com'].includes(u.hostname)) { e.respondWith(cacheFirst(req, LIBS)); return; }
 });

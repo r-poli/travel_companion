@@ -1,5 +1,8 @@
 # Photo Atlas
 
+> This repository also holds **Travel Companion**, the website for planning trips (Explore, Plan, Guides, Flights).
+> It has its own guide: [WEBAPP.md](WEBAPP.md).
+
 One app for a personal photo archive on Windows: bring photos and videos in from the phone or a
 camera, keep a second copy on another drive, and look at everything by date, on a map and by
 trip. It runs on your own PC, needs no account and no paid cloud storage, and your photos never

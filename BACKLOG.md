@@ -1,0 +1,287 @@
+# Travel Companion: backlog
+
+What to build next, in order, and what not to build. How the code works and the rules to keep are in
+[HANDOVER.md](HANDOVER.md). Keep this file current: when an item is approved, built or rejected, change its line.
+
+**In December 2026 the owner approved everything under Next and Then, and set the AI items aside** (E-1 to E-5 and
+every row of E-4 marked AI). The rejected list stands. Items that need a database script still wait for 3.0 to be
+live and for a fresh printout of the database (HANDOVER.md, section 5).
+
+Sizes: S a sitting, M a few sittings, L a release of its own. DB = needs a database script.
+
+## Contents
+
+- [Now](#now)
+- [Next: what the owner asked for in December 2026](#next-what-the-owner-asked-for-in-december-2026)
+- [Then](#then): security, clean-up, experience, profiles and sharing
+- [Future expansions](#future-expansions): AI and the rest
+- [Decided: built](#decided-built)
+- [Decided: rejected](#decided-rejected)
+- [Questions for the owner](#questions-for-the-owner)
+
+---
+
+## Now
+
+| Id | What | Size | State |
+|---|---|---|---|
+| G-1 | Put 3.0 live, on a copy first, following WEBAPP.md "Updating to version 3.0". Note every difference between the real system and what the code assumed; fix; add to the tests. | M | waiting for the owner |
+| G-3 | Run the three test suites on 3.1 (`node --test tests/web/*.test.js`, `tests/db`, `tests/web/smoke.js`) and fix what fails. 3.1 was built on a machine that could not run Node; it was checked in a browser only. | S | to do first |
+| G-2 | After G-1: set the owner's profile name; read `privacy.html` against what is really switched on; write the "see and remove an account" steps into WEBAPP.md. | S | waiting for G-1 |
+
+Do not start anything below before G-1 is done, unless the owner says otherwise: every later item builds on code
+that has never met the real database.
+
+## Next: what the owner asked for in December 2026
+
+The owner's words, shortened: Explore is the wrong way round and is not linked to the wishlist; countries visited
+needs a map; Plan is for me as an airline employee, other people only need to say whether a city interests them.
+
+### P0-1 · Plan for everyone else: "is this place for you?"  (M) · BUILT in 3.1
+
+Built as described, with these choices where a question was open: the admin sees interest only from people who
+sent their wishlist link ("Most wanted"); the cities are the same as Plan's; other people cannot mark Visited; the
+year planner is the admin's only.
+
+**Why.** Plan ranks staff-travel routes: taxes, nights, seasons, standby. That is the owner's tool. Since 3.0 every
+person gets it, and it means nothing to them.
+
+**What.** A person who is not the admin sees, in place of Plan, a screen called Places:
+
+- the cities, one card each: name, country, two highlights, the months it is at its best;
+- two buttons on each card, **Interested** and **Not for me**; a third state, undecided, is the start;
+- a search box and three views: all, interested, not decided yet;
+- nothing about prices, taxes, nights, airports, sorting by match, or the year planner.
+
+The admin's Plan stays exactly as it is, and gains a line on each destination and a list at the top: which of the
+people who shared their list with the admin are interested ("Most wanted").
+
+**How.** `index.html`: `rowHtml()` draws the admin's row; the unused `guestRow()` already draws almost this card
+and is the place to start. Decide by `ADMIN`, never by a setting on the device. The choices go where they go
+today (`user_data.plan.f`: `w` interested, `x` not for me), so the wishlist link and "you both want" keep working.
+Hide the controls strip for non-admins except search and the three views.
+
+**Needs a decision** (question 2 below): does the admin see everyone's choices automatically, or only from people
+who send their link? Automatic needs a database change and a clear sentence at sign-up.
+
+**Done when.** The browser test's second person sees cards with two buttons and no price anywhere on the page; the
+admin's page is unchanged; choices survive a reload and reach the shared wishlist.
+
+### P0-2 · Explore becomes "your list": when to go, how safe, how dear, how far  (L, in steps) · STEPS a, b, c BUILT in 3.1
+
+Built: 1 to 6 below (`mylist.js`). Not built: step (d), the import from Google Maps, which waits for question 1.
+
+**Why.** Explore asks "which month?" and paints the world. People start from places they already want and ask
+"when should I go, and is it wise?". The figures are all there; the question is the wrong way round, and the
+bucket list is not connected to any of it.
+
+**What.** Explore opens on the person's own list, with the month map kept as a second tab ("By month").
+
+1. **A bucket-list entry gets a place.** When adding one, the person picks a country from a list (the map already
+   knows 160) and may tap the map to drop a pin. An entry can also be one of the cities in Plan. No outside
+   service is needed for any of this.
+2. **Each entry shows what the app knows**: the three best months, whether now is a good time, the safety level,
+   the cost level, the UK travel advice link, and the flight time from London.
+3. **The map shows the list**: the countries on it tinted, pins where the person set one. Tapping a country offers
+   "add to my list".
+4. **"When to go"**: one row per entry, twelve months across, best months filled. The question "where could I go
+   in October?" is answered by reading down a column.
+5. **Sorting**: best soon (the next good month from today) first, or by safety, cost, distance.
+6. A shared bucket list shows the same figures to the people it is shared with.
+
+**How.** `user_data.bucket` entries gain `country`, `lat`, `lon`, `code`; no database script (it is JSON, with a
+size limit). The figures come from `window.TripCompass` (`tourismScore`, `safety`, `costTier`, `fcdoURL`) and, for
+an entry tied to a city, from the destination (`w`, `m`). A country can be found from a pin with the map shapes
+already in the page (point inside polygon); write that in `lib.js` and test it. Do T-1 first: the map data must
+move out of `index.html` into a file both this and P0-3 can load.
+
+**"Linked to the Google Maps wishlist"** is not understood yet (question 1). If it means places saved in Google
+Maps: there is, as far as is known, no way for an app to read a person's saved lists directly. What can work
+without an outside service is importing a file exported from Google, or pasting links to places, and reading the
+coordinates out of them. Check what Google exports today before promising anything.
+
+**Steps.** (a) entries with a country, and the figures on each; (b) the list on the map; (c) "When to go";
+(d) import, once question 1 is answered. Each is its own proposal.
+
+### P0-3 · Countries visited, on a map  (M) · BUILT in 3.1
+
+**Why.** Flights → Countries is a list of tick boxes. A map is what people want to look at and to show.
+
+**What.** Above the list, a world map: visited countries filled, the rest pale. Tapping a country ticks or unticks
+it. A line with the count, and the count by continent as now. The list stays, because many small countries are
+too small to tap or are not drawn at all at this scale.
+
+**How.** The shapes are in `index.html` (`TOPOLOGY`, with a small decoder beside it). After T-1 they live in one
+file that Explore and Flights both load. The shapes carry numeric country codes and English names;
+`flights/countries.js` uses two-letter codes: add the table that joins them, and test that every country in the
+list is either matched to a shape or knowingly without one. Draw with Leaflet as Explore does. `visited_countries`
+does not change.
+
+**Later, not now:** the map on the share card; countries from the flight log offered as suggestions.
+
+## Then
+
+### Security (see HANDOVER.md, section 8)
+
+| Id | What | Size |
+|---|---|---|
+| S-1 | Strict content security policy on the main page: move its scripts and data into files (same work as T-1) | M · built in 3.1 |
+| S-2 | Supabase sign-in settings checked and written down: confirmation, bot check, password rules, rate limits, session length | S |
+| S-3 | Limits on what one account can store (rejected once as item 76; raise again with real numbers) | S · DB |
+| S-4 | Written procedure to see, stop and remove an account and its leftover files | S |
+| S-5 | Links: an optional end date; drop people who have not opened a trip for a long time | M · DB |
+| S-6 | Review of every `security definer` function, repeated whenever one is added | S |
+| S-7 | A monthly export of the whole database, kept by the owner | S |
+| S-8 | A lock before bookings and tickets on a phone (the phone's own biometrics, or a short code) | M |
+| S-9 | "Download everything I saved", beside "Delete my account" | M · built in 3.1 (one file; attached tickets and documents are not in it, and the window says so) |
+
+### Clean-up
+
+| Id | What | Size |
+|---|---|---|
+| T-1 | Move the map shapes, the weather and country figures, the destinations and both scripts out of `index.html` into files. Needed by S-1, P0-2 and P0-3. No change in behaviour; the smoke test must pass unchanged. | M · built in 3.1 (smoke test not run: see Now) |
+| T-2 | Remove what 3.0 left dead: personal links, pasted picks, backup code and one-file mode in the planner; `openCompanion`, `pushShare`, `syncShare` in `engine.js`; their hidden markup | M · built in 3.1. Left: the `SH` (personal-link) branches inside `start()` in `engine.js`, which are never reached |
+| T-3 | One set of colour and type names across the pages (`--ink`/`--surface` on the main page, `--fg`/`--card` on the others) | S · part built in 3.1: each side now also answers to the other's names. The rename itself is left |
+| T-4 | Run the three test suites on every push (a free GitHub Action for a public repository) | S · built in 3.1, never run |
+| T-5 | Split `engine.js` by screen, one screen at a time, when that screen is next changed | ongoing |
+| T-6 | Check the real repository has a `.gitignore` (the handed-over copy did not) | S |
+
+### Experience
+
+| Id | What | Size |
+|---|---|---|
+| U-1 | First minutes: after sign-up, three short steps (name and colour, a first few places for the list, where to go next) instead of an empty page | M · built in 3.1 as a card on the home page |
+| U-2 | A trip without an assistant: the wizard refuses to create a trip without a pasted answer of three places. Add "start empty and add places by hand" | S · built in 3.1 |
+| U-3 | One way of moving around on a phone: a bar at the bottom for the sections, as there already is inside a trip | M · built in 3.1 |
+| U-4 | Every empty screen says what it is for and offers the one thing to do next | S · done for My list, Places and the trip list in 3.1; the tabs inside a trip and Flights not reviewed |
+| U-5 | A signed-out person who opens a link sees what it is ("a trip to Rome was shared with you") before being asked to sign up. Decide first how much to show a stranger. | S · DB |
+| U-6 | Who changed the plan and when, on a shared trip ("changed by … five minutes ago"): the table already records it | S |
+| U-7 | Accessibility pass: focus kept inside open windows, contrast in the dark theme, labels on icon buttons, no information by colour alone (day colours carry a number too: keep that) | M · part built in 3.1: focus stays inside the account window and the sheets, which are now announced as dialogs. Left: contrast in the dark theme, labels on icon buttons, colour alone |
+| U-8 | Speed: the main page is over 350 kB before the map; load the map when Explore is opened (falls out of T-1) | S |
+| U-9 | One pass over every word in the app for the same word for the same thing | S · part built in 3.1: messages that named files or steps that no longer exist were reworded. The full pass is left |
+
+### Profiles and sharing
+
+| Id | What | Size |
+|---|---|---|
+| PS-1 | Profile: initials or a picture, home airport, home currency (the currency is kept per device today) | M · DB |
+| PS-2 | "What I share": one screen in Account with every link, who has opened it, and a way to stop each | M |
+| PS-3 | Per person, not per link: let one person edit and another only view the same trip | M · DB |
+| PS-4 | The admin sees who is interested in what (the decision in P0-1) | S–M · DB |
+
+## Future expansions
+
+The owner's list, in the owner's numbering. **None is to be built yet.** "Not for now" is the owner's own mark.
+
+The owner will not pay for AI. What that allows, and the design to follow, is in HANDOVER.md section 10: copy and
+paste always works; a person may add their own free Gemini key, kept on their device; a model on the device is
+used where there is one; nothing private is ever sent.
+
+### E-1 · AI without copying and pasting  (L)
+
+Build in this order, each step a proposal of its own.
+
+1. **A-1 · `ai.js`**: `TCAI.available()` and `TCAI.ask(prompt, options)`, with "no assistant here" as a normal
+   answer. No screen changes yet. Tests with a stand-in model.
+2. **A-2 · "Use my own key"** in Account: a field for a Gemini key, kept on the device only, a "try it" button,
+   plain words on what is sent to Google and what never is. The model's address goes into each page's policy and
+   the privacy note. Check the free tier's current limits and terms first, including the terms for apps offered
+   to people in the UK and Europe.
+3. **A-3 · The four places that paste today** call `TCAI.ask` when an assistant is available, and show the
+   copy-and-paste box when not: the catalogue of a new trip, more places, long reads, Good to know. Same prompts,
+   same cleaning of the answer (`parseAi`, `cleanPlaces`, `sanePractical`). A limit that has run out falls back to
+   copy and paste with one sentence, not an error.
+4. **A-4 · A model on the device**, where the browser offers one, tried before the key. Find out first what
+   works on an iPhone; if nothing does, say so and stop.
+
+Never: the owner's key in `config.js`; a shared key that any registered person can spend; bookings, notes, the
+emergency card, names or email addresses in a prompt.
+
+### E-2 · Booking details from a screenshot or a photo  (L) · NOT FOR NOW
+
+When the owner says go: a button in a new booking, "fill in from a picture". The picture goes to the assistant
+(`TCAI.ask` with an image), which returns the fields of a booking; the person sees them in the ordinary form and
+saves or corrects. Nothing is saved without that look. A ticket is private: the button says where the picture
+goes, asks every time, and uses a model on the device if there is one. Needs A-1 and A-2. Worth trying first
+without AI at all: reading the text of the picture on the device and matching dates, times and codes may be
+enough for boarding passes.
+
+### E-3 · The best order for a complicated journey  (L)
+
+Several cities, fixed dates at some, flights that exist only on some days. This is arithmetic before it is AI:
+order the cities to shorten the travel, respect the fixed dates and each place's months, and show two or three
+orders to choose from. `shortestOrder()` in `lib.js` is the seed for the ordering; the admin's destinations carry
+the months a route flies. An assistant could write the summary afterwards. Propose it in steps: cities in order;
+fixed dates; flights by day.
+
+### E-4 · Other things worth building  (each to be proposed)
+
+Ideas only. Those marked AI need E-1 first.
+
+| Idea | AI |
+|---|---|
+| "Where and when?" for a bucket-list entry that is not a place ("see the northern lights"): suggest countries and months | AI |
+| Name each day from its stops; a two-line summary of the trip for sharing | AI |
+| Fill in a place from its name: a tip, a description, opening hours marked "to be checked" | AI |
+| A rain plan for each day from the indoor places already in the catalogue | no |
+| A card of ten phrases in the local language, kept offline | AI |
+| A guide's texts from English to Italian and back (the texts, not the app's own words) | AI |
+| Steps for the checklist that depend on the country (entry permits, deadlines), each marked "to be checked" | AI |
+| After the trip: a short written recap from the plan and the ticks | AI |
+| Questions about the trip answered from the trip's own contents, on the device | AI, on device |
+| A group decision: several people's lists side by side, and the places most of them want | no |
+| A trip from a bucket-list entry in one step (city, months and a first catalogue filled in) | partly |
+
+### E-5 · An assistant that acts by itself  (L) · NOT FOR NOW
+
+Re-planning on bad weather, recommendations, bookings. Before any of it: a weather source (a forecast was
+rejected as item 31), a rule that the assistant proposes and the person confirms, never the other way round, and
+no bookings or payments made by software. Write the guardrails first and have the owner approve those.
+
+## Decided: built
+
+Numbers are the owner's approval lists. All are in the code; none is live yet.
+
+- **2.0:** 1 any trip length · 2 trips to 45 days · 3 day colours · 4 edit days · 5 edit the trip · 6 edit more per
+  place · 7 manage destinations · 8 manage country data · 11 search and sort · 13 data freshness · 14 drag to
+  reorder · 18 editable checklist · 21 security fix · 22 one version number · 23 docs and tests · 24 today view ·
+  25 tick off stops · 27 timed day · 28 near me · 30 use offline (no bulk map download: OpenStreetMap forbids it) ·
+  32 sunset per day · 35 booking shortcuts · 36 tickets and documents · 38 emergency card · 40 currency converter ·
+  42 phone layout and dark theme · 43 real dates in Plan · 44 seasonal routes · 46 airport filter · 49 year planner ·
+  51 optimise a day · 54 countdown checklist · 58 trip wrap-up
+- **3.1** (December 2026, on the owner's word "implement all, leave out the AI"): P0-1 Places · P0-2 steps a to c, My list ·
+  P0-3 countries map · S-1 strict policy · T-1 scripts and data out of the page · T-2 dead code · T-4 tests on push ·
+  U-1 first minutes · U-2 empty trip · U-3 bottom bar · U-4 in part.
+  Everything else under Then is approved and not built yet; the AI items (E-1 to E-5) are set aside by the owner.
+- **3.0:** 59 open sign-up · 61 profile · 62 delete my account · 64 own wishlist · 65 own trips · 66 own flight log ·
+  67 own year planner · 69 share the wishlist · 70 bucket list · 71 share a trip · 74 bot check · 75 email
+  confirmation and reset · 77 privacy note. Sharing is by link, at the owner's choice.
+
+## Decided: rejected
+
+Do not build, and do not propose again without a new reason (HANDOVER.md, section 3).
+
+- 9 bulk refresh of routes and country data · 10 number of travellers in prices · 12 adjustable ranking weights ·
+  15 undo · 16 safer sync · 17 duplicate a trip · 19 restorable flight backups · 20 flight number, times and seat ·
+  26 "running late" · 29 follow me on the map · 31 weather forecast · 33 "open now" · 34 transit links ·
+  37 calendar export · 39 expenses · 41 trip journal · 45 standby backup airports · 47 compare destinations ·
+  48 budget view · 50 place search (by name or by a pasted Google Maps link) · 52 plan versions ·
+  53 traveller profile reused in prompts · 55 packing list · 56 Italian interface · 57 home dashboard
+- 60 change password inside the app (people use the reset email) · 63 a page listing the accounts · 68 a friends
+  list · 72 copy a friend's trip · 73 keeping the personal links · 76 limits per account
+
+Three of these touch items above; say so when proposing them: P0-2's import reads pasted Google Maps links
+(part of 50); U-1 and P0-2 change what a person sees first (near 57); S-3 is 76 again, for a security reason.
+
+## Questions for the owner
+
+1. **"Linked to the Google Maps wishlist."** Does this mean the places you have saved in Google Maps (for example
+   the "Want to go" list), or the wishlist inside this app? P0-2 step (d) depends on the answer.
+2. **Other people's interest in cities.** Should you, as the organiser, see everyone's choices automatically, or
+   only from the people who send you their link? Automatic is more useful to you and needs their clear agreement.
+3. **Places for everyone else.** The same cities as your Plan (British Airways from London), or any place in the
+   world? The first is quick; the second is really the bucket list, and P0-1 and P0-2 would merge.
+4. **"Been there".** Should other people be able to mark a city as visited, as you can?
+5. **The year planner** counts leave days. Keep it for you only, or offer it to everyone?
+6. **Where people fly from.** Flight times are from London. Fine for now, or should each person set a home airport
+   (PS-1)?

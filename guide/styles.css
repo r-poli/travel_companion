@@ -279,3 +279,174 @@ h1,.pagetitle{font:600 1.9rem/1.05 var(--display);letter-spacing:.02em;text-tran
   #printDoc h1{font-size:18pt;color:#B5382A}#printDoc h1.xt{font-size:28pt;margin:0}#printDoc h2{font-size:14pt}#printDoc h3{font-size:12pt}
   #printDoc p{margin:0 0 5pt}#printDoc .xs{font-size:9pt;color:#555}#printDoc .xl{padding-left:14pt;text-indent:-10pt}
 }
+
+/* ======================= version 2 =======================
+   Look: an airport board. A navy band carries the name and the sections; each day of a trip is a boarding-pass
+   stub in its own colour. Everything else stays quiet: white cards, hairlines, condensed capitals for headings. */
+:root{--navy:#0E1B2E;--navy-ink:#F2F5F9;--navy-muted:#A9B6C6;--signal:#E0A233;--signal-ink:#3A2600;--field:#FFFFFF;--warnbg:#FFF6E8;--warnline:#F1D9B3;--warnfg:#7A4B00;--sunbg:#FFF1D6}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0C1522;--fg:#E7EDF4;--muted:#93A3B8;--line:#27384D;--card:#152233;--accent:#E2604F;--chip:#1E2C3E;--link:#5BB8E0;--ok:#4CC38A;--warn:#E0A233;--bad:#F0705F;--navy:#0A121D;--field:#0F1B2A;--warnbg:#33260F;--warnline:#5A431C;--warnfg:#F3D08A;--sunbg:#33260F}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#0C1522;--fg:#E7EDF4;--muted:#93A3B8;--line:#27384D;--card:#152233;--accent:#E2604F;--chip:#1E2C3E;--link:#5BB8E0;--ok:#4CC38A;--warn:#E0A233;--bad:#F0705F;--navy:#0A121D;--field:#0F1B2A;--warnbg:#33260F;--warnline:#5A431C;--warnfg:#F3D08A;--sunbg:#33260F}}
+body::before{background:var(--navy)}
+.fld input,.fld select,.ta{background:var(--field)}
+.warnbox{background:var(--warnbg);border-color:var(--warnline);color:var(--warnfg)}
+.card.sunset,.gstop.sunset{background:linear-gradient(90deg,var(--sunbg) 0%,var(--card) 60%)}
+
+/* the band: name, one line, sections. Painted edge to edge without changing the page structure. */
+.mast,.suite{background:var(--navy);box-shadow:0 0 0 100vmax var(--navy);clip-path:inset(0 -100vmax)}
+.wrap{padding-top:0}
+.mast{padding:16px 0 0;color:var(--navy-ink)}
+.mast h1{font-size:clamp(1.6rem,5vw,2.3rem)}
+.mast .lede{color:var(--navy-muted);font-size:.9rem;margin:.35rem 0 0;padding-bottom:12px}
+.suite{margin:0 0 14px;border-bottom:0;gap:2px}
+.suite a,.suite b{color:var(--navy-muted);padding:.6rem .95rem;margin-bottom:0}
+.suite a:hover{color:#fff}
+.suite b{color:#fff;border-bottom-color:var(--accent)}
+.crumb{padding:2px 0 4px}
+@media (max-width:759px){.crumb{padding-top:12px}}
+.themebtn{font:inherit;border:0;background:none;color:var(--link);cursor:pointer;text-decoration:underline;padding:0}
+
+/* surfaces and controls */
+.card,.gstop,.tleg,.info,.ovc,.empty,.mapbox,.dmap{border-radius:10px}
+.info{padding:12px 14px}
+.btn{min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-width:1px;border-radius:8px}
+.btn.sm{min-height:32px;padding:4px 10px}
+.btn.primary{box-shadow:none}
+.btn:hover{border-color:var(--fg)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn:disabled{opacity:.5;cursor:default}
+@media (pointer:coarse){.btn{min-height:44px;padding-inline:14px}.btn.sm{min-height:38px}.chip{padding:8px 12px}.linkbtn{padding:6px 2px}}
+.tab .cnt.late{background:var(--bad);color:#fff}
+.linkrow{align-items:center}
+.linkrow .hint{margin:0}
+
+/* days: one colour each */
+.daypick .tab .dot{display:inline-block}
+.daypick .tab[aria-selected="true"]{background:var(--c);border-color:var(--c);color:#fff}
+.daypick .tab[aria-selected="true"] .dot{background:#fff}
+.dayhead .dtitle{font:600 1.6rem/1.1 var(--display);letter-spacing:.02em;text-transform:uppercase}
+.dayhead p .hint{margin-left:6px}
+.ovc.pass{display:grid;grid-template-columns:78px minmax(0,1fr);padding:0;border-radius:12px;overflow:hidden;text-align:left}
+.ovc.pass::before{display:none}
+.pass .stub{position:relative;background:var(--c);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:14px 6px}
+.pass .stub b{font:600 2.5rem/0.9 var(--display)}
+.pass .stub i{font:500 .72rem/1.15 var(--body);font-style:normal;text-align:center}
+.pass .stub::after{content:"";position:absolute;right:-1px;top:10px;bottom:10px;border-right:2px dashed rgba(255,255,255,.6)}
+.pass .body{position:relative;display:block;padding:12px 14px 12px 16px;min-width:0}
+.pass .body::before,.pass .body::after{content:"";position:absolute;left:-8px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:1px solid var(--line)}
+.pass .body::before{top:-8px}.pass .body::after{bottom:-8px}
+.pass h2{margin:0 0 4px}
+.pass h2.quiet{color:var(--muted)}
+.pass .stops .dn{text-decoration:line-through;color:var(--muted)}
+.pass .stats{flex-wrap:wrap;gap:4px 14px}
+.pass.today{box-shadow:0 0 0 2px var(--signal)}
+.tag.now{background:var(--signal);color:var(--signal-ink);margin-right:6px}
+
+/* today on the trip */
+.nowcard{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--signal);border-radius:10px;padding:12px 14px;margin:0 0 10px}
+.nowcard .nx{font-size:1.1rem;margin:6px 0 2px}
+.nowcard .nb{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.brow{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;align-items:baseline;padding:6px 12px;margin:4px 0;border:1px dashed var(--line);border-radius:8px;font-size:.9rem;background:var(--card)}
+.nowcard .brow{border:0;padding:2px 0;margin:0;background:none}
+.when{font:500 .84rem "IBM Plex Mono",ui-monospace,Menlo,monospace;color:var(--fg);font-variant-numeric:tabular-nums}
+.brow .ref,.nowcard .ref{display:inline-block;background:var(--chip);border-radius:6px;padding:1px 7px;font:500 .82rem "IBM Plex Mono",ui-monospace,Menlo,monospace;letter-spacing:.04em;user-select:all}
+.endday{margin:8px 0 0}
+
+/* stops: drag, tick off */
+.grip{display:inline-block;color:var(--muted);cursor:grab;padding:4px 8px 4px 0;margin-right:2px;font-weight:700;letter-spacing:-.08em;touch-action:none;user-select:none}
+.acts2{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:11.5rem}
+.btn.tick[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.card.is-done{opacity:.62}
+.card.is-done h3{text-decoration:line-through}
+.card.is-skip{opacity:.5}
+.near{color:var(--link);font-weight:600}
+.sortable-ghost{opacity:.35}
+.sortable-chosen{box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.pin.done{opacity:.55}
+.list[data-day]{min-height:44px}
+
+/* arranging the days */
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;align-items:start}
+.bday{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:10px;padding:8px 10px 10px}
+.bday h3{margin:0 0 6px;font:600 1rem/1.3 var(--body);display:flex;gap:8px;align-items:baseline}
+.bday h3 b{font:600 1.5rem/1 var(--display);color:var(--c)}
+.bday.rest{grid-column:1/-1}
+.bslot{margin-top:6px}
+.bl{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted)}
+.bl i{font-style:normal;font-variant-numeric:tabular-nums}.bl i.over{color:var(--bad);font-weight:600}
+.alist{min-height:40px;border:1px dashed var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:4px;margin-top:2px}
+.bday.rest .alist{flex-direction:row;flex-wrap:wrap}
+.arow{display:flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:.9rem;min-height:38px}
+.arow .an{flex:1;min-width:0;font-weight:500}
+.arow small{color:var(--muted);white-space:nowrap}
+.bad{color:var(--bad)}
+
+/* forms: colours, weekdays, files */
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.swatches button{width:36px;height:36px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.swatches button.auto{width:auto;border-radius:18px;padding:0 12px;background:var(--chip);color:var(--fg);font:500 .82rem var(--body)}
+.swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--fg)}
+.wdays{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font:400 .95rem var(--body);color:var(--fg)}
+.wdays label{display:inline-flex;gap:5px;align-items:center}
+.wdays input{width:18px;height:18px}
+.fld .chk{margin:6px 0 0;color:var(--fg);font-weight:400}
+.frow2{margin:4px 0;font:400 .95rem var(--body);color:var(--fg);overflow-wrap:anywhere}
+.btn.file{max-width:100%;white-space:normal;text-align:left}
+.sc{margin:8px 0 2px}
+
+/* emergency card, converter, wrap-up */
+.emerg{border-left:4px solid var(--bad)}
+.emerg p{margin:6px 0}
+.info a,.nowcard a:not(.btn),.frow a{color:var(--link)}
+.taxi{text-align:center;padding:10px 0 4px}
+.taxi .tl{color:var(--muted);margin:0 0 10px}
+.taxi .th{font:600 clamp(1.8rem,8vw,2.6rem)/1.1 var(--body);margin:0 0 12px}
+.taxi .ta2{font:500 clamp(1.3rem,6vw,1.9rem)/1.3 var(--body);margin:0 0 12px}
+.taxi .tp{font:500 1.2rem "IBM Plex Mono",ui-monospace,monospace;margin:0}
+.fxq{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 14px;font-size:.88rem;font-variant-numeric:tabular-nums;margin:6px 0}
+.fxq span{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0;color:var(--muted)}
+.fxq b{color:var(--fg);font-weight:500}
+.wrapup{border-top:4px solid var(--ok)}
+
+/* checklist */
+.cklist{list-style:none;padding-left:0}
+.cklist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 8px;align-items:center}
+.cklist li>label{grid-column:2}
+.cklist .grip{grid-row:1/span 2}
+.cklist .due{grid-column:2;color:var(--muted);font-size:.82rem;padding-left:30px}
+.cklist .due.late{color:var(--bad);font-weight:600}
+.cklist .ckacts{grid-column:3;grid-row:1;display:flex;gap:12px}
+.cklist .linkbtn{float:none}
+
+/* the bar at the bottom of a phone, inside a trip */
+.bbar{display:none}
+@media (max-width:720px){
+  .bbar{position:fixed;left:0;right:0;bottom:0;z-index:15;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:4px max(6px,env(safe-area-inset-left,0px)) calc(4px + env(safe-area-inset-bottom,0px))}
+  .bbar[hidden]{display:none}
+  .bbar button{border:0;background:none;color:var(--muted);font:500 .68rem var(--body);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px;min-height:54px;cursor:pointer;border-radius:8px}
+  .bbar button[aria-current="page"]{color:var(--accent)}
+  .bbar button:focus-visible{outline:2px solid var(--fg);outline-offset:-2px}
+  body.has-bbar #tabs{display:none}
+  body.has-bbar .wrap{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+  body.has-bbar .status{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .mast .lede{display:none}
+  .mast{padding-bottom:10px}
+  .two{grid-template-columns:1fr 1fr}
+  .acts2{max-width:9rem}
+}
+@media (prefers-reduced-motion:reduce){.sortable-ghost,.sortable-chosen{transition:none}}
+
+/* ---- version 3: accounts and sharing ---- */
+.subhead{font:600 1.3rem/1.1 var(--display);letter-spacing:.02em;text-transform:uppercase;margin:22px 0 8px}
+.ovc .n{margin:0}
+.who{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-right:.4em}
+.acct .linkrow{margin:0}
+
+/* On a phone the sections are a bar at the bottom, as on the main page. Not inside a trip, where the trip's own bar is there. */
+@media (max-width:640px){
+  body:not(.has-bbar) #suite:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;gap:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;box-shadow:none;clip-path:none;border-top:1px solid rgba(255,255,255,.16);padding:0 0 env(safe-area-inset-bottom,0px)}
+  body:not(.has-bbar) #suite a,body:not(.has-bbar) #suite b{display:flex;align-items:center;justify-content:center;min-height:52px;padding:.4rem .2rem;border-bottom:0;border-top:3px solid transparent;text-align:center}
+  body:not(.has-bbar) #suite b{border-top-color:var(--accent)}
+  body:not(.has-bbar) .status{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+}
+/* One set of names for the colours on every page (BACKLOG T-3): the names the main page uses also work here. */
+:root{--ink:var(--fg);--surface:var(--card)}
