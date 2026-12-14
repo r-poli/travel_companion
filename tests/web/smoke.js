@@ -96,19 +96,22 @@ const step = async (name, fn) => { await fn(); done.push(name); };
     // ================= a second person signs up and opens the links =================
     await page.setViewportSize({ width: 1200, height: 900 });
     await page.goto(base + '#routes'); await page.waitForTimeout(700); await page.click('#signout'); await page.waitForTimeout(900);
-    await step('Signed out: Plan is closed and the device keeps nothing of the first person', async () => { assert.ok(await page.locator('#tab-routes').isHidden()); assert.strictEqual(await page.evaluate(() => Object.keys(localStorage).filter(k => /^(tripdata:|trippriv:|srp-flags|tc-me|tc-bucket)/.test(k)).length), 0); });
+    await step('Signed out: Plan is closed and the device keeps nothing of the first person', async () => { assert.ok(await page.locator('#tab-routes').isHidden()); assert.strictEqual(await page.evaluate(() => Object.keys(localStorage).filter(k => /^(tripdata:|trippriv:|srp-flags|tc-me|tc-bucket|tc-bpicks)/.test(k)).length), 0); });
     await page.goto(wishLink); await page.waitForTimeout(900);
     await step('A link opened without an account asks to sign up; a new account is created', async () => {
       await page.fill('#accName', 'Bea'); await page.fill('#accEmail', 'bea@example.com'); await page.fill('#accPass', 'a-long-password'); await page.click('#accForm button[type="submit"]'); await page.waitForTimeout(1500);
       assert.strictEqual(await page.textContent('#own-name'), 'Bea'); assert.strictEqual((await db(page)).users.length, 2);
     });
     await step('The second person sees the shared wishlist, and nothing else of the first person', async () => {
-      assert.match(await page.textContent('#share-body'), /Owner’s wishlist/); assert.match(await page.textContent('#share-body'), /Lisbon/);
+      assert.match(await page.textContent('#share-body'), /Owner’s wishlist/); assert.match(await page.textContent('#share-body'), /Top 10: 2/);   // Lisbon and Madrid; the places themselves are marked in the list
       assert.ok(await page.locator('#mg-routes').isHidden());                                         // not the admin: no managing of destinations
       // not the admin: Places in place of Plan. Cards with four buttons, and no price anywhere on the page.
       assert.strictEqual(await page.textContent('#tab-routes'), 'Places'); assert.ok(await page.locator('#f-nights').isHidden()); assert.ok(await page.locator('#yearplan').isHidden());
       assert.ok(!/£/.test(await page.innerText('#view-routes')), 'a price is shown to a person who is not the admin');
       await page.fill('#pl-q', 'lisbon'); assert.strictEqual(await page.locator('#list > li.pcard').count(), 1);
+      assert.match(await page.textContent('#list .wchip.t'), /^Owner ★★★$/);                          // what the first person chose, as a small box on the place
+      await page.click('#list .pmore summary'); assert.match(await page.textContent('#list .pmore'), /Highlights[\s\S]*Best time to visit[\s\S]*Weather through the year/);   // the full details, without prices
+      assert.ok(!/£/.test(await page.innerText('#view-routes')), 'a price is shown in the details of a place');
       assert.strictEqual(await page.getAttribute('#list [data-pl="w"]', 'aria-pressed'), 'false');   // their own list starts empty
       await page.click('#list [data-pl="w"]'); await page.waitForTimeout(1100);
       assert.strictEqual((await db(page)).user_data.find(r => r.user_id !== 'u-admin').plan.f.LIS, 'w');
@@ -117,7 +120,15 @@ const step = async (name, fn) => { await fn(); done.push(name); };
       await page.goto(base + 'guide/'); await page.waitForTimeout(900); assert.strictEqual(await page.locator('.ovc').count(), 0);   // no trips yet: the first person's is not visible
     });
     await page.goto(bucketLink); await page.waitForTimeout(1200);
-    await step('The bucket list link adds that list too', async () => { assert.match(await page.textContent('#share-body'), /Owner’s bucket list/); assert.match(await page.textContent('#share-body'), /northern lights/); });
+    await step('The bucket list link adds that list too, and the second person says what interests them', async () => {
+      assert.match(await page.textContent('#share-body'), /Owner’s bucket list/);
+      await page.click('#tab-map'); await page.waitForTimeout(300); assert.match(await page.textContent('#ml-shared'), /Owner’s bucket list[\s\S]*northern lights/);
+      await page.click('#ml-shared [data-v="i"]'); await page.waitForTimeout(1100);
+      const d = await db(page), sh = d.shares.find(x => x.kind === 'bucket'), b = d.user_data.find(r => r.user_id !== 'u-admin').plan.b;
+      assert.strictEqual(b[sh.id][d.user_data.find(r => r.user_id === 'u-admin').bucket[0].id], 'i');
+      assert.strictEqual(d.user_data.find(r => r.user_id !== 'u-admin').plan.f.LIS, 'w');             // saving a pick keeps the person's own Top 10
+      assert.strictEqual(await page.getAttribute('#ml-shared [data-v="i"]', 'aria-pressed'), 'true');
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(tripLink); await page.waitForTimeout(1600);
     await step('The trip link opens the trip to view only: no editing, no bookings, no trip settings', async () => {

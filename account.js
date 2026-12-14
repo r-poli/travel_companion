@@ -20,7 +20,7 @@ function siteUrl() { return new URL(ROOT || './', location.href).href.split(/[?#
 // What this device keeps for the person who is signed in. All of it goes at sign-out, so the next person starts clean.
 function wipe() {
   try {
-    Object.keys(localStorage).filter(function (k) { return /^(srp-owner$|srp-pass$|srp-friends$|srp-invites$|srp-flags$|srp-picks-|srp-name$|tripplan:|trippriv:|tripdata:|tripdirty:|triprole:|tripdone:|tripmaps:|triplist$|lastuid$|adminok$|tc-site-year$|tc-site-dirty-|tc-me$|tc-signed$|tc-uid$|tc-shared$|tc-bucket$|tc-welcomed$|comp:)/.test(k); })
+    Object.keys(localStorage).filter(function (k) { return /^(srp-owner$|srp-pass$|srp-friends$|srp-invites$|srp-flags$|srp-picks-|srp-name$|tripplan:|trippriv:|tripdata:|tripdirty:|triprole:|tripdone:|tripmaps:|triplist$|lastuid$|adminok$|tc-site-year$|tc-site-dirty-|tc-me$|tc-signed$|tc-uid$|tc-shared$|tc-bucket$|tc-bpicks$|tc-welcomed$|comp:)/.test(k); })
       .forEach(function (k) { localStorage.removeItem(k); });
   } catch (e) { }
   try { caches.delete('tripfiles'); } catch (e) { }

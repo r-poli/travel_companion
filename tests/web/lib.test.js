@@ -91,6 +91,19 @@ test('best months of a city, and the n best months of a country', () => {
   assert.strictEqual(L.topMonths([null, null, null, null, null, null, null, null, null, null, null, null], 3), '');
   assert.strictEqual(L.topMonths([1, 2], 3), '');
 });
+test('places from pasted text: an assistant answer, a Google export, map links and plain lines', () => {
+  const j = L.parsePlaces('Here you go:\n{"places":[{"name":"Buenos Aires","lat":-34.6037,"lon":-58.3816},{"name":"El Calafate","lat":"-50.3379","lng":-72.2648},{"name":"Nowhere","lat":0,"lon":0},{"name":"buenos aires","lat":1,"lon":1},],}');
+  assert.deepStrictEqual(j.places, [{ name: 'Buenos Aires', lat: -34.6037, lon: -58.3816 }, { name: 'El Calafate', lat: -50.3379, lon: -72.2648 }]);
+  assert.strictEqual(j.skipped, 1);
+  const g = L.parsePlaces('{"type":"FeatureCollection","features":[{"geometry":{"coordinates":[-68.303,-54.8019],"type":"Point"},"properties":{"location":{"name":"Ushuaia"}}},{"geometry":{"coordinates":[200,95],"type":"Point"},"properties":{"name":"Off the map"}}]}');
+  assert.deepStrictEqual(g.places, [{ name: 'Ushuaia', lat: -54.8019, lon: -68.303 }]); assert.strictEqual(g.skipped, 1);
+  const l = L.parsePlaces('El Chalt\u00e9n, -49.3315, -72.8863\n2. Perito Moreno Glacier -50.4967 -73.1377\nno numbers here\nhttps://www.google.com/maps/place/Torres+del+Paine/@-50.9423,-73.4068,10z/data=x\n25 de Mayo (-34.6, -58.4)');
+  assert.deepStrictEqual(l.places.map(p => p.name), ['El Chalt\u00e9n', 'Perito Moreno Glacier', 'Torres del Paine', '25 de Mayo']);
+  assert.deepStrictEqual(l.places[1], { name: 'Perito Moreno Glacier', lat: -50.4967, lon: -73.1377 }); assert.strictEqual(l.skipped, 1);
+  assert.strictEqual(L.parsePlaces(Array.from({ length: 30 }, (x, i) => 'Place ' + i + ', 10.' + i + ', 20').join('\n')).places.length, 20);
+  assert.deepStrictEqual(L.parsePlaces('<script>alert(1)</script>'), { places: [], skipped: 1 });
+  assert.deepStrictEqual(L.parsePlaces(''), { places: [], skipped: 0 });
+});
 test('months until the next good month', () => {
   assert.strictEqual(L.monthsUntil('000001111000', 5), 0);
   assert.strictEqual(L.monthsUntil('000001111000', 11), 6);   // December: wait until June

@@ -38,13 +38,16 @@
     clearTimeout(stateTimer);
     stateTimer = setTimeout(function(){
       var f = {}; D.forEach(function(d){ var s = status(d); if(s !== 'n') f[d.i] = s; });
-      SB.from('user_data').update({plan:{f:f}, updated_at:new Date().toISOString()}).eq('user_id', UID).then(
+      var plan = {f:f}; if(Object.keys(BPICKS).length) plan.b = BPICKS;   // b: what this person said about bucket lists shared with them
+      SB.from('user_data').update({plan:plan, updated_at:new Date().toISOString()}).eq('user_id', UID).then(
         function(r){ el('sync').textContent = r.error ? 'Could not save your lists to your account. They are kept in this browser.' : 'Your lists are saved to your account.'; },
         function(){ el('sync').textContent = 'Could not save your lists to your account. They are kept in this browser.'; });
     }, 800);
   }
   var FKEY = 'srp-flags';
   var friends = {};
+  var BPICKS = {};    // my picks on bucket lists shared with me: { share id: { entry id: 'i' or 'x' } }
+  var MYPICKS = [];   // what the people on my bucket list link said: [{ name, color, picks }]
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var MON = ['J','F','M','A','M','J','J','A','S','O','N','D'];
   var WX = {1:'Off-season',2:'Poor',3:'Mixed',4:'Good',5:'Ideal'};
@@ -445,7 +448,7 @@
       + '<span class="rk">' + (idx + 1) + '</span>'
       + '<span class="code">' + d.i + '</span>'
       + '<span class="place"><b>' + esc(d.n) + '</b><small>' + esc(d.co) + ' · ' + 'best with ' + d.lo + '–' + d.hi + ' nights' + '</small>'
-      + ((fp.top.length || fp.int.length) ? '<small class="who">' + esc((fp.top.length ? 'Also wanted by ' + fp.top.join(', ') : '') + (fp.top.length && fp.int.length ? ' · ' : '') + (fp.int.length ? 'Interested: ' + fp.int.join(', ') : '')) + '</small>' : '')
+      + chips(fp)
       + '</span>'
       + '<span class="metrics">'
       + '<span class="m"><b>' + rank(d) + '</b><small>' + (GUEST ? 'match' : s === 'w' ? 'match + wishlist' : 'match') + '</small></span>'
@@ -462,8 +465,6 @@
       + ' (' + esc(d.c) + ').</p>'
       + seasonHtml(d)
       + snapshot(d)
-      + (fp.top.length ? '<p><b>Also on the wishlist of:</b> ' + esc(fp.top.join(', ')) + '</p>' : '')
-      + (fp.int.length ? '<p><b>Also interested:</b> ' + esc(fp.int.join(', ')) + '</p>' : '')
       + '<p><a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(d.n + ', ' + d.co) + '" target="_blank" rel="noopener">Open in Google Maps</a> · '
       + '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent('things to do in ' + d.n + ', ' + d.co) + '" target="_blank" rel="noopener">Things to do on the map</a>'
       + (GUEST ? '' : ' · <a href="guide/?new=1&amp;name=' + encodeURIComponent(d.n) + '&amp;city=' + encodeURIComponent(d.n + ', ' + d.co) + '&amp;days=' + Math.min(45, n + 1) + '&amp;month=' + m + '&amp;dest=' + d.i + '">Create travel guide</a>') + '</p>'
@@ -495,12 +496,35 @@
     if(card){ card.querySelector('b').textContent = PLACES ? 'Places' : 'Flights'; card.querySelector('span').textContent = PLACES ? 'Say which cities interest you.' : 'Rank the non-stop destinations for a month and keep a wishlist.'; }
   }
   function bestOf(d){ return TCLib.monthRanges(TCLib.bestMonths(d.w), SHORT) || 'all year'; }
+  // What the people who shared their list with you chose for this place: one small box each, three stars for Top 10 (or Wishlist), one for Interested.
+  function chips(fp){
+    if(!fp.top.length && !fp.int.length) return '';
+    return '<span class="wchips">' + fp.top.map(function(n){ return '<i class="wchip t" title="' + esc(n) + ': Top 10">' + esc(n) + ' \u2605\u2605\u2605</i>'; }).join('')
+      + fp.int.map(function(n){ return '<i class="wchip" title="' + esc(n) + ': Interested">' + esc(n) + ' \u2605</i>'; }).join('') + '</span>';
+  }
+  // Everything the app knows about a place, for a person who is not the admin: all of it but the prices.
+  function placeMore(d){
+    var m = state.month, h = '<details class="pmore" data-i="' + d.i + '"' + (open[d.i] ? ' open' : '') + '><summary>More about ' + esc(d.n) + '</summary><div class="pmorein">'
+      + '<h3>Highlights</h3><ul>' + d.h.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+      + '<p><b>Best time to visit:</b> ' + esc(bestOf(d)) + '. <b>Recommended stay:</b> ' + d.lo + ' to ' + d.hi + ' nights.</p>'
+      + '<p><b>Flight:</b> about ' + dur(d.m) + ' non-stop from ' + d.ap.split('').map(function(k){ return APT[k]; }).join(', ') + ' (' + esc(d.c) + ').</p>'
+      + seasonHtml(d) + snapshot(d)
+      + '<h3>Weather through the year</h3><div class="wx">';
+    for(var i = 0; i < 12; i++){ h += '<div' + (i === m ? ' class="on"' : '') + ' title="' + MONTHS[i] + ': ' + WX[wx(d,i)] + '"><i class="w' + wx(d,i) + '"></i><span>' + MON[i] + '</span></div>'; }
+    h += '</div><div class="wxkey">' + [5,4,3,2,1].map(function(k){ return '<span><i class="dot w' + k + '"></i>' + WX[k] + '</span>'; }).join('') + '</div>'
+      + '<p><a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(d.n + ', ' + d.co) + '" target="_blank" rel="noopener">Open in Google Maps</a> \u00b7 '
+      + '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent('things to do in ' + d.n + ', ' + d.co) + '" target="_blank" rel="noopener">Things to do on the map</a> \u00b7 '
+      + '<a href="guide/?new=1&amp;name=' + encodeURIComponent(d.n) + '&amp;city=' + encodeURIComponent(d.n + ', ' + d.co) + '&amp;days=' + Math.min(45, d.lo + 1) + '&amp;dest=' + d.i + '">Create travel guide</a></p>'
+      + '</div></details>';
+    return h;
+  }
   function placeCard(d){
     var s = status(d);
     return '<li class="pcard" data-s="' + s + '"><div class="ptext"><b>' + esc(d.n) + '</b><small>' + esc(d.co) + '</small>'
-      + '<p>' + d.h.slice(0, 2).map(esc).join(' \u00b7 ') + '</p><p class="pbest">Best in: ' + esc(bestOf(d)) + '</p></div>'
+      + '<p>' + d.h.slice(0, 2).map(esc).join(' \u00b7 ') + '</p><p class="pbest">Best in: ' + esc(bestOf(d)) + '</p>' + chips(pickedBy(d)) + '</div>'
       + '<div class="pbtns">' + [['w', 'Top 10'], ['i', 'Interested'], ['x', 'Not interested'], ['n', 'Undecided']].map(function(b){
-          return '<button type="button" data-pl="' + b[0] + '" data-i="' + d.i + '" aria-pressed="' + (plKind(s) === b[0]) + '">' + b[1] + '</button>'; }).join('') + '</div></li>';
+          return '<button type="button" data-pl="' + b[0] + '" data-i="' + d.i + '" aria-pressed="' + (plKind(s) === b[0]) + '">' + b[1] + '</button>'; }).join('') + '</div>'
+      + placeMore(d) + '</li>';
   }
   function plKind(s){ return s === 'w' || s === 'i' || s === 'x' ? s : 'n'; }   // the four choices of Places
   function renderPlaces(){
@@ -529,10 +553,7 @@
     if(v.offseason) txt += ' ' + v.offseason + ' hidden because the route does not fly in ' + MONTHS[state.month] + '.';
     if(GUEST) txt = txt.replace(' with wishlist places lifted', '');
     document.getElementById('summary').innerHTML = txt;
-    var want = {}; Object.keys(friends).forEach(function(n){ (friends[n].t || []).forEach(function(c){ if(KNOWN[c]) (want[c] = want[c] || []).push(n); }); });
-    var top = Object.keys(want).sort(function(a, b){ return want[b].length - want[a].length || (KNOWN[a].n < KNOWN[b].n ? -1 : 1); }).slice(0, 8);
-    el('wanted').hidden = !top.length;
-    el('wanted').innerHTML = top.length ? '<b>Most wanted</b> by the people who shared their list with you: ' + top.map(function(c){ return esc(KNOWN[c].n) + ' (' + esc(want[c].join(', ')) + ')'; }).join(' \u00b7 ') + '.' : '';
+    el('wanted').hidden = true;   // what other people chose is shown as stars on each destination
     list.innerHTML = shown ? v.rows.map(rowHtml).join('') : '<li class="empty">Nothing matches these filters. Try Show all, or a longer flight time.</li>';
     renderFriends(); renderBucket(); renderBackup(); renderFresh();
     var on = [state.q, state.sort !== 'match', state.apt, state.maxh, state.safe, state.cost >= 0, state.season].filter(Boolean).length;
@@ -612,7 +633,7 @@
     state.show = 'all';
   }
   list.addEventListener('toggle', function(e){
-    var el = e.target; if(!el.classList || !el.classList.contains('row')) return;
+    var el = e.target; if(!el.classList || !(el.classList.contains('row') || el.classList.contains('pmore'))) return;
     var i = el.getAttribute('data-i'); if(el.open) open[i] = 1; else delete open[i];
   }, true);
 
@@ -667,7 +688,11 @@
       if(typeof x.lat === 'number' && typeof x.lon === 'number' && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180){ o.lat = Math.round(x.lat * 1e4) / 1e4; o.lon = Math.round(x.lon * 1e4) / 1e4; }
       // further stops of the same entry (a trip through several places): up to nine more pins, each with its country if it has one
       if(Array.isArray(x.stops)){ var st = x.stops.map(function(p){ if(!p || typeof p.lat !== 'number' || typeof p.lon !== 'number' || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180) return null;
-        var q = {lat:Math.round(p.lat * 1e4) / 1e4, lon:Math.round(p.lon * 1e4) / 1e4}, pc = txt(p.country, 60); if(pc) q.country = pc; return q; }).filter(Boolean).slice(0, 9); if(st.length) o.stops = st; }
+        var q = {lat:Math.round(p.lat * 1e4) / 1e4, lon:Math.round(p.lon * 1e4) / 1e4}, pc = txt(p.country, 60), pn = txt(p.name, 60); if(pc) q.country = pc; if(pn) q.name = pn; return q; }).filter(Boolean).slice(0, 19); if(st.length) o.stops = st; }
+      // the name of the first pin, the months the person says are best (twelve 0s and 1s), and a note of their own
+      var fn = txt(x.first, 60); if(fn && o.lat != null) o.first = fn;
+      if(typeof x.best === 'string' && /^[01]{12}$/.test(x.best) && x.best.indexOf('1') >= 0) o.best = x.best;
+      var nt = txt(x.note, 200); if(nt) o.note = nt;
       return o; }).filter(Boolean).slice(0, 200);
   }
   function saveBucket(msg){
@@ -678,7 +703,26 @@
   }
   // The bucket list is shown and changed in Explore, under My list (mylist.js), through this small door.
   window.TCPlan = {guest:GUEST, dests:function(){ return D; }, known:function(){ return KNOWN; }, countryOf:cname, bucket:function(){ return BUCKET; },
-    setBucket:function(list, msg){ BUCKET = cleanBucket(list); saveBucket(msg); }, redrawSharing:function(){ renderSharing(); }};
+    setBucket:function(list, msg){ BUCKET = cleanBucket(list); saveBucket(msg); }, redrawSharing:function(){ renderSharing(); },
+    // bucket lists other people shared with this person, and what this person said about each entry
+    sharedBuckets:function(){ return SHARED.filter(function(s){ return s.kind === 'bucket' && s.list; }).map(function(s){ return {id:String(s.id), name:cleanName(s.owner_name) || 'Someone', color:s.owner_color, items:cleanBucket(s.list.items)}; }); },
+    pickOf:function(share, item){ return (BPICKS[share] || {})[item] || ''; },
+    setPick:function(share, item, v){
+      if(!/^[0-9A-Za-z-]{1,40}$/.test(share) || !item) return;
+      var m = BPICKS[share] = BPICKS[share] || {}; if(v === 'i' || v === 'x') m[item] = v; else delete m[item];
+      if(!Object.keys(m).length) delete BPICKS[share];
+      save('tc-bpicks', BPICKS); pushState(); renderBucket();
+    },
+    leave:function(share){ if(!SB) return; SB.rpc('share_remove', {p_id:share, p_user:UID}).then(function(){ delete BPICKS[share]; save('tc-bpicks', BPICKS); pushState(); shareNote = 'Removed from your list. The link opens it again.'; loadSharing(); }, function(){}); },
+    // what the people on my own bucket list link said, per entry: { entry id: { i: [names], x: [names] } }
+    picksOnMine:function(){ var out = {}; MYPICKS.forEach(function(p){ Object.keys(p.picks).forEach(function(id){ var o = out[id] = out[id] || {i:[], x:[]}; o[p.picks[id]].push(p.name); }); }); return out; }};
+  function cleanPicks(o){
+    var out = {}; if(!o || typeof o !== 'object') return out;
+    Object.keys(o).slice(0, 30).forEach(function(sh){ var m = o[sh], c = {}; if(!/^[0-9A-Za-z-]{1,40}$/.test(sh) || !m || typeof m !== 'object') return;
+      Object.keys(m).slice(0, 200).forEach(function(id){ if(id.length <= 12 && (m[id] === 'i' || m[id] === 'x')) c[id] = m[id]; }); if(Object.keys(c).length) out[sh] = c; });
+    return out;
+  }
+  BPICKS = GUEST ? {} : cleanPicks(load('tc-bpicks'));
   function renderBucket(){
     if(window.TCMyList) window.TCMyList.render();
     renderWelcome();
@@ -698,6 +742,9 @@
       (r.data || []).forEach(function(s){
         if(s.trip_id) return;
         MYLINKS[s.kind] = {id:s.id, token:s.token, people:[]};
+        // what the people on my bucket list link said about its entries (needs db/3.1-lists.sql; without it, nothing is shown)
+        if(s.kind === 'bucket') SB.rpc('share_picks', {p_id:s.id}).then(function(p){ if(p.error || !Array.isArray(p.data)) return;
+          MYPICKS = p.data.slice(0, 200).map(function(x){ return {name:cleanName(x && x.name) || 'Someone', color:x && x.color, picks:(cleanPicks({x:x && x.picks}).x) || {}}; }); renderBucket(); }, function(){});
         SB.rpc('share_people', {p_id:s.id}).then(function(p){ if(!p.error && Array.isArray(p.data) && MYLINKS[s.kind]){ MYLINKS[s.kind].people = p.data; renderSharing(); } }, function(){});
       });
       renderSharing();
@@ -709,7 +756,7 @@
       if(!left){ render(); return; }
       lists.forEach(function(s){
         SB.rpc('shared_list', {p_id:s.id}).then(function(l){
-          if(!l.error && l.data){ s.list = l.data; if(s.kind === 'wishlist'){ var n = cleanName(s.owner_name) || 'Someone', k = n, i = 2; while(friends[k]) k = n + ' ' + i++; friends[k] = {t:cleanCodes(l.data.codes, 400), i:[], s:0}; } }
+          if(!l.error && l.data){ s.list = l.data; if(s.kind === 'wishlist'){ var n = cleanName(s.owner_name) || 'Someone', k = n, i = 2; while(friends[k]) k = n + ' ' + i++; friends[k] = {t:cleanCodes(l.data.codes, 400), i:cleanCodes(l.data.interested, 400), s:0}; } }
           done();
         }, done);
       });
@@ -731,18 +778,17 @@
         + '<p>Opened by: ' + (L.people.length ? L.people.map(function(p){ return dot(p.color) + esc(p.name) + ' <button type="button" class="x" data-rm="' + kind + '" data-u="' + esc(p.user_id) + '">Remove</button>'; }).join(', ') : 'nobody yet') + '.</p></div>';
     };
     var h = '<p>Nothing of yours is visible to anyone until you send a link. Whoever opens it, signed in to their own account, sees that list. A link can be passed on, so each one shows who has opened it.</p>'
-      + linkBox('wishlist', 'Your wishlist', PLACES ? 'The cities you marked Interested in Places.' : 'The places you marked Wishlist in Plan: where you would like to fly.')
+      + linkBox('wishlist', 'Your wishlist', PLACES ? 'Your Top 10 and the cities you marked Interested in Places.' : 'The places you marked Wishlist under Flights: where you would like to fly.')
       + linkBox('bucket', 'Your bucket list', 'The list you keep under Bucket list.')
       + '<h4 class="shhead">Shared with you</h4>' + (SHARED.length ? '' : '<p>Nothing yet. When someone sends you a link, open it while you are signed in and it appears here.</p>')
       + theirs.map(function(s){
           var l = s.list || {}, who = dot(s.owner_color) + esc(s.owner_name), leave = '<button type="button" class="x" data-lv="' + esc(s.id) + '">Remove from my list</button>';
           if(s.kind === 'wishlist'){
-            var codes = cleanCodes(l.codes, 400), both = codes.filter(function(c){ return mine.indexOf(c) >= 0; });
-            return '<div class="shbox"><h4>' + who + '\u2019s wishlist</h4><p>' + (codes.length ? esc(codes.map(placeName).join(', ')) : 'Empty for now.') + '</p>'
-              + (both.length ? '<p><b>You both want:</b> ' + esc(both.map(placeName).join(', ')) + '</p>' : '') + leave + '</div>';
+            var codes = cleanCodes(l.codes, 400), ints = cleanCodes(l.interested, 400);
+            return '<div class="shbox"><h4>' + who + '\u2019s wishlist</h4><p>' + (codes.length || ints.length ? 'Top 10: ' + codes.length + ' \u00b7 Interested: ' + ints.length + '. Shown as stars on each destination in the list above: three for Top 10, one for Interested.' : 'Empty for now.') + '</p>' + leave + '</div>';
           }
           var items = cleanBucket(l.items);
-          return '<div class="shbox"><h4>' + who + '\u2019s bucket list</h4>' + (items.length ? '<ul class="blist">' + items.map(function(x){ return '<li' + (x.done ? ' class="done"' : '') + '><span><b>' + esc(x.text) + '</b>' + (x.place ? ' <small>' + esc(x.place) + '</small>' : '') + (window.TCMyList && window.TCMyList.line(x) ? '<br><small>' + esc(window.TCMyList.line(x)) + '</small>' : '') + '</span></li>'; }).join('') + '</ul>' : '<p>Empty for now.</p>') + leave + '</div>';
+          return '<div class="shbox"><h4>' + who + '\u2019s bucket list</h4><p>' + (items.length ? items.length + (items.length === 1 ? ' entry' : ' entries') + '. <a href="#map">Open Bucket list</a> to read them and say which interest you.' : 'Empty for now.') + '</p>' + leave + '</div>';
         }).join('')
       + (trips.length ? '<div class="shbox"><h4>Trips</h4><ul>' + trips.map(function(s){ return '<li><a href="guide/?trip=' + encodeURIComponent(s.trip_id) + '">' + esc(s.title || 'Trip') + '</a> from ' + esc(s.owner_name) + (s.can_edit ? ', you can edit' : ', to view') + '</li>'; }).join('') + '</ul></div>' : '')
       + '<p id="sh-msg" role="status">' + esc(shareNote) + '</p>';
@@ -773,6 +819,7 @@
     SB.from('user_data').select('plan,bucket,year').maybeSingle().then(function(r){
       if(r.error){ el('sync').textContent = 'Could not load your lists from your account. Showing the copy on this device.'; return; }
       var d = r.data || {}, f = d.plan && d.plan.f;
+      if(d.plan && d.plan.b){ BPICKS = cleanPicks(d.plan.b); save('tc-bpicks', BPICKS); }
       if(f && typeof f === 'object'){ D.forEach(function(x){ overrides[x.i] = ST[f[x.i]] ? f[x.i] : 'n'; }); saveFlags(); el('sync').textContent = 'Your lists are saved to your account.'; }
       else pushState();
       if(Array.isArray(d.bucket)){ BUCKET = cleanBucket(d.bucket); save('tc-bucket', BUCKET); }

@@ -165,6 +165,34 @@ test('a wishlist and a bucket list shared by link', async () => {
   await fails(as(B, `select public.shared_list('${w.id}')`), /not shared with you/);
 });
 
+test('3.1: a shared wishlist carries Top 10 and Interested; the owner of a bucket list reads the picks of the people on its link', async () => {
+  const before = await snapshot();
+  await db.exec(read('../../db/3.1-lists.sql'));
+  await db.exec(read('../../db/3.1-lists.sql'));                                                               // a second run does no harm
+  assert.deepStrictEqual(await snapshot(), before);                                                            // no row of the old tables changed
+  await as(A, `update public.user_data set plan = '{"f":{"LIS":"w","HND":"w","FCO":"v","MAD":"i","CDG":"x"}}' where user_id = '${A}'`);
+  const w = (await one(A, `select public.share_save('wishlist', null, null, null) as s`)).s;
+  await fails(as(B, `select public.shared_list('${w.id}')`), /not shared with you/);                           // B left this link in the test above
+  await as(B, `select public.share_open('${w.token}')`);
+  const list = (await one(B, `select public.shared_list('${w.id}') as l`)).l;
+  assert.deepStrictEqual(list.codes, ['HND', 'LIS']);
+  assert.deepStrictEqual(list.interested, ['MAD']);                                                            // Interested, but never Visited or Not interested
+  assert.ok(!JSON.stringify(list).includes('FCO') && !JSON.stringify(list).includes('CDG'));
+  // B's bucket list: A opened its link in the test above, and now says what interests them. The picks live in A's own row.
+  const b = (await one(B, `select public.share_save('bucket', null, null, null) as s`)).s;
+  await as(A, `update public.user_data set plan = jsonb_set(plan, '{b}', '{"${b.id}":{"1":"i","2":"x"}}'::jsonb) where user_id = '${A}'`);
+  const p = (await one(B, `select public.share_picks('${b.id}') as p`)).p;
+  assert.strictEqual(p.length, 1);
+  assert.deepStrictEqual(p[0].picks, { 1: 'i', 2: 'x' });
+  assert.deepStrictEqual(Object.keys(p[0]).sort(), ['color', 'name', 'picks']);                               // a name and a colour, never an email address or an id
+  await fails(as(A, `select public.share_picks('${b.id}')`), /not your link/);                                 // a person on the link cannot read the others' picks
+  await fails(as(C, `select public.share_picks('${b.id}')`), /not your link/);
+  await fails(as(null, `select public.share_picks('${b.id}')`), /permission denied/);
+  await fails(as(null, `select public.shared_list('${w.id}')`), /permission denied/);
+  assert.deepStrictEqual((await one(A, `select public.share_picks('${w.id}') as p`)).p, []);                   // a wishlist has no picks
+  assert.strictEqual((await as(B, `select plan from public.user_data where user_id = '${A}'`)).length, 0);     // and the row itself stays closed to B
+});
+
 test('tickets: each person adds to their own trips; others open them only with "include bookings"', async () => {
   await as(A, `insert into storage.objects (bucket_id, name) values ('trip-files', 'rome-aaaa/b1/ticket.pdf')`);
   await fails(as(B, `insert into storage.objects (bucket_id, name) values ('trip-files', 'rome-aaaa/b1/evil.pdf')`), /row-level security/);

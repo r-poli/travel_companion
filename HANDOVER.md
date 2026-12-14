@@ -36,9 +36,15 @@ apps share nothing but the folder.)
 
 | 3.1 | Explore from your own list, Places for everyone but the admin, countries on a map, the main page's scripts in files | built here, checked in a browser only, **test suites not run, never deployed** |
 
-The code in this repository is 3.1 (`version.js`). The live site and the live database are still 1.3. 3.1 needs no
-database script. It was built on a machine that could not run Node: run the three test suites before anything else
-(BACKLOG G-3).
+The code in this repository is 3.1 (`version.js`). 3.1 has one small database script, `db/3.1-lists.sql` (two
+functions, no table, no row changed), run after `db/3.0-accounts.sql`. It was built on a machine that could not run
+Node: the three test suites run in the GitHub Action on every push (`.github/workflows/tests.yml`).
+
+**Going live, as of 14 December 2026.** The owner pushed 3.1 to a branch on 13 December and the Action was green
+(logic, database rules, browser). The printout of the real database matched `tests/db/fixture.sql`, and every
+trip, flight and country belongs to the admin account. The owner was then told to run `db/3.0-accounts.sql` and to
+merge the branch; **ask the owner whether both were done before assuming it**. The changes of 14 December
+(`db/3.1-lists.sql`, its test, and the pages) came after that green run: they must be pushed and green again.
 
 **Names on screen since 13 December 2026.** A signed-in person reads Bucket list (Explore in this document and in
 the code), Flights (Plan; Places for everyone but the admin), Guides, Log (Flights, the flight log).
@@ -48,8 +54,17 @@ trip's link can change the plan and add or change places, and a new link allows 
 and each needs a database script (so it waits for 3.0 to be live) and the owner's approval: changing the days and
 dates, adding their own bookings, the long reads, seeing who changed what, and two people saving at the same
 moment (the last save wins). The owner also asked for Google Maps "Want to go" places in the bucket list: Google
-offers no live link to saved places; the only way is a file the person exports from Google themselves
-(BACKLOG P0-2). Not built.
+offers no live link to saved places. Built on 14 December 2026: a bucket list entry takes pasted Google Maps links
+that carry coordinates, an export of saved places, or an assistant's answer (`TCLib.parsePlaces`). A "Want to go"
+list exported as a spreadsheet has names and no coordinates; turning names into coordinates needs a lookup
+service, which the owner has not been asked about.
+
+**Bucket list and sharing since 14 December 2026.** An entry can hold up to twenty named places, the person's own
+best months and a note. "Plan this trip" passes the places to the trip form through `sessionStorage`
+(`tc-newtrip`), and they become the first places of the trip. A person who opened a bucket list link says
+Interested or Not interested on each entry: the picks live in that person's own `user_data.plan.b`, and the owner
+of the list reads them through `share_picks()`. A shared wishlist carries Top 10 and Interested, shown as stars
+on each destination.
 
 **The first job is to get 3.0 live safely**, following "Updating to version 3.0" in WEBAPP.md, on a copy of the site
 first. Until that has happened, treat everything below as unproven on the real system:
@@ -127,7 +142,7 @@ guide/styles.css   shared by Guides, Flights and the privacy note
 flights/           index.html, flights.js, airports.js (data), countries.js (data)
 sw.js              service worker
 vendor/            Leaflet 1.9.4, supabase-js 2.119.2, SortableJS 1.15.6 (see vendor/THIRD_PARTY.md)
-db/                3.0-accounts.sql, 3.0-retire-links.sql, show-database-structure.sql, 2.0-additions.sql (superseded)
+db/                3.0-accounts.sql, 3.1-lists.sql, 3.0-retire-links.sql, show-database-structure.sql, 2.0-additions.sql (superseded)
 tests/web/         lib.test.js, smoke.js, harness.js, fake-supabase.js
 tests/db/          accounts.test.mjs, fixture.sql
 ```
