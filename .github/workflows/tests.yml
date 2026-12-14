@@ -21,3 +21,4 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           node tests/web/smoke.js
+ 
