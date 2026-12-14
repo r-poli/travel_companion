@@ -6,9 +6,13 @@
    Figures come from window.TripCompass (map.js) and, for a city, from its destination. Shapes come from TCWorld.
    Nothing here calls an outside service, and the map has no tiles.
 
-   An entry:  { id, text, place, done, country, lat, lon, code, stops }
-              country = a shape's name; lat/lon = a pin; code = one of the cities. All three are optional.
-              stops = further pins of the same entry, [{ lat, lon, country }], for a trip through several places. */
+   An entry:  { id, text, place, done, country, lat, lon, first, code, stops, best, note }
+              country = a shape's name; lat/lon = a pin (first = its name); code = one of the cities. All optional.
+              stops = further places of the same entry, [{ lat, lon, country, name }], for a trip through several places.
+              best = the months the person says are best (twelve 0s and 1s), in place of the app's; note = a line of their own.
+   The places of an entry can be typed as pins, or pasted: an assistant's answer, Google Maps links or an export
+   (TCLib.parsePlaces). Pasted text is data: it is checked, cut to length and escaped like everything else.
+   "Plan this trip" hands the places to the trip form through sessionStorage (tc-newtrip), on this device only. */
 (function () {
 'use strict';
 var P = window.TCPlan, tc = window.TripCompass, W = window.TCWorld, Lib = window.TCLib;
@@ -28,7 +32,14 @@ var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, f
 var show = function (n) { return FULL[n] || n; };
 var shapes = W ? W.shapes().filter(function (s) { return s.name !== 'Antarctica'; }) : [];
 var isShape = {}; shapes.forEach(function (s) { isShape[s.name] = 1; });
-var sort = 'soon', editing = '', pts = [], pinMode = false, map = null, layer = null, pins = null, note = '';
+var sort = 'soon', editing = '', pts = [], pinMode = false, map = null, layer = null, pins = null, note = '', best = '000000000000';
+var MAXP = 20;   // places in one entry
+function placesOf(x) {
+  var out = []; if (typeof x.lat === 'number') out.push({ name: x.first || '', lat: x.lat, lon: x.lon });
+  (x.stops || []).forEach(function (s) { out.push({ name: s.name || '', lat: s.lat, lon: s.lon }); });
+  return out;
+}
+function namesOf(x) { return placesOf(x).map(function (p) { return p.name; }).filter(Boolean); }
 
 // ---------- what the app knows about one entry ----------
 function countryOf(x) { var d = x.code && P.known()[x.code]; return d ? P.countryOf(d) : (isShape[x.country] ? x.country : ''); }
@@ -58,6 +69,8 @@ function facts(x) {
     if (both && both.indexOf('1') >= 0) { f.shared = true; f.best = both; f.wait = Lib.monthsUntil(both, new Date().getMonth()); }
     parts.forEach(function (p) { if (p.safety && (!f.safety || p.safety.l > f.safety.l)) f.safety = p.safety; if (p.cost && (!f.cost || p.cost.idx > f.cost.idx)) f.cost = p.cost; if (p.nogo) f.nogo = true; });
   }
+  // The person's own months come before the app's.
+  if (typeof x.best === 'string' && /^[01]{12}$/.test(x.best) && x.best.indexOf('1') >= 0) { f.best = x.best; f.own = true; f.wait = Lib.monthsUntil(x.best, new Date().getMonth()); }
   return f;
 }
 function dur(m) { var h = Math.floor(m / 60), r = Math.round(m % 60); return h + 'h' + (r ? ' ' + (r < 10 ? '0' : '') + r + 'm' : ''); }
@@ -71,24 +84,36 @@ function line(x) {
   if (f.mins != null) out.push('about ' + dur(f.mins) + ' from London');
   return out.join(' · ');
 }
-function card(x) {
-  var f = facts(x), where = whereOf(x, f), h = '<li class="mlcard' + (x.done ? ' done' : '') + '"><label class="mlhead"><input type="checkbox" data-done="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + ' aria-label="Done">'
-    + '<span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></label>';
-  if (f.country || f.mins != null) {
+// What the app knows about an entry, as the inside of a card. Used for the person's own list and for a list shared with them.
+function body(x, f) {
+  var h = '', names = namesOf(x);
+  if (names.length) h += '<p class="mlstop"><b>Places:</b> ' + esc(names.join(' \u00b7 ')) + '</p>';
+  if (x.note) h += '<p class="mlstop">' + esc(x.note) + '</p>';
+  if (f.country || f.mins != null || f.best) {
     h += '<dl class="mlfacts">';
-    if (f.best) h += '<div><dt>Best months</dt><dd>' + esc(Lib.monthRanges(f.best, SHORT) || 'all year') + '</dd></div>'
+    if (f.best) h += '<div><dt>' + (f.own ? 'Best months (chosen)' : 'Best months') + '</dt><dd>' + esc(Lib.monthRanges(f.best, SHORT) || 'all year') + '</dd></div>'
       + '<div><dt>Now</dt><dd' + (f.wait === 0 ? ' class="good"' : '') + '>' + (f.wait === 0 ? 'A good time to go' : 'Better from ' + MONTHS[(new Date().getMonth() + f.wait) % 12]) + '</dd></div>';
     if (f.safety) h += '<div><dt>Safety</dt><dd>' + RISK[f.safety.l] + ' (' + f.safety.l + ' of 5)</dd></div>';
     if (f.cost) h += '<div><dt>Cost</dt><dd>' + esc(f.cost.label) + '</dd></div>';
     if (f.mins != null) h += '<div><dt>From London</dt><dd>about ' + dur(f.mins) + ' in the air</dd></div>';
     h += '</dl>';
-    if (f.all.length > 1) h += '<p class="mlnote">' + (f.shared ? 'Months that are good at every stop' : 'No month is good at every stop: the months are for ' + esc(show(f.all[0]))) + '; the highest risk and cost of the ' + f.all.length + ' countries.</p>'
+    if (f.all.length > 1) h += '<p class="mlnote">' + (f.own ? 'The months are the ones chosen for this entry' : f.shared ? 'Months that are good at every stop' : 'No month is good at every stop: the months are for ' + esc(show(f.all[0]))) + '; the highest risk and cost of the ' + f.all.length + ' countries.</p>'
       + f.all.map(function (n) { return '<p class="mlstop"><b>' + esc(show(n)) + '</b> ' + esc(line({ country: n })) + '</p>'; }).join('');
     if (f.nogo) h += '<p class="mlwarn">The UK government advises against all travel ' + (f.all.length > 1 ? 'to one of these countries.' : 'here.') + '</p>';
     if (f.country && !f.best && !f.safety) h += '<p class="mlnote">The app has no figures for ' + esc(show(f.country)) + ' yet.</p>';
-  } else h += '<p class="mlnote">Add a country to see when to go and how far it is.</p>';
-  h += '<p class="mlacts">' + (x.done ? '' : '<a href="' + esc(guideLink(x, f, where)) + '">Plan this trip</a>') + (f.url ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">UK travel advice</a>' : '')
-    + '<button type="button" class="x" data-edit="' + esc(x.id) + '">' + (f.country || f.mins != null ? 'Change' : 'Add a country') + '</button><button type="button" class="x" data-rm="' + esc(x.id) + '">Remove</button></p></li>';
+  } else h += '<p class="mlnote">' + (names.length ? '' : 'Add a country to see when to go and how far it is.') + '</p>';
+  return h;
+}
+function card(x) {
+  var f = facts(x), where = whereOf(x, f), h = '<li class="mlcard' + (x.done ? ' done' : '') + '"><label class="mlhead"><input type="checkbox" data-done="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + ' aria-label="Done">'
+    + '<span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></label>';
+  h += body(x, f);
+  // what the people who opened the link to this list said about the entry
+  var pk = (P.picksOnMine ? P.picksOnMine() : {})[x.id];
+  if (pk && (pk.i.length || pk.x.length)) h += '<span class="wchips">' + pk.i.map(function (n) { return '<i class="wchip t" title="' + esc(n) + ': Interested">' + esc(n) + ' \u2605</i>'; }).join('')
+    + pk.x.map(function (n) { return '<i class="wchip no" title="' + esc(n) + ': Not interested">' + esc(n) + ' \u2715</i>'; }).join('') + '</span>';
+  h += '<p class="mlacts">' + (x.done ? '' : '<a data-plan="' + esc(x.id) + '" href="' + esc(guideLink(x, f, where)) + '">Plan this trip</a>') + (f.url ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">UK travel advice</a>' : '')
+    + '<button type="button" class="x" data-edit="' + esc(x.id) + '">Change</button><button type="button" class="x" data-rm="' + esc(x.id) + '">Remove</button></p></li>';
   return h;
 }
 // Start a trip guide from an entry: its name, where it is, and the first good month go to the trip form.
@@ -96,7 +121,23 @@ function guideLink(x, f, where) {
   var q = 'guide/?new=1&name=' + encodeURIComponent(x.text.slice(0, 40)) + '&city=' + encodeURIComponent((where || x.text).slice(0, 60));
   if (f.best && f.wait >= 0) q += '&month=' + (new Date().getMonth() + f.wait) % 12;
   if (x.code && P.known()[x.code]) q += '&dest=' + encodeURIComponent(x.code);
+  if (placesOf(x).length) q += '&from=' + encodeURIComponent(x.id);   // the places travel in sessionStorage, written when the link is pressed
   return q;
+}
+// A list someone shared with this person: the same figures, and two buttons to say what interests them.
+function sharedHtml() {
+  var lists = P.sharedBuckets ? P.sharedBuckets() : [];
+  return lists.map(function (s) {
+    var dot = '<i class="whodot" style="background:' + (/^#[0-9a-fA-F]{6}$/.test(s.color || '') ? s.color : '#566579') + '"></i>';
+    return '<div class="mlsh"><h2 class="mlh">' + dot + esc(s.name) + '\u2019s bucket list</h2><button type="button" class="x" data-leave="' + esc(s.id) + '">Remove from my list</button></div>'
+      + '<p class="mlnote">Say which of these interest you. ' + esc(s.name) + ' sees your answers.</p>'
+      + '<ul class="mllist">' + (s.items.length ? s.items.map(function (x) {
+          var f = facts(x), where = whereOf(x, f), v = P.pickOf(s.id, x.id);
+          return '<li class="mlcard' + (x.done ? ' done' : '') + '"><div class="mlhead"><span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></div>' + body(x, f)
+            + '<div class="mlpick"><button type="button" data-share="' + esc(s.id) + '" data-item="' + esc(x.id) + '" data-v="i" aria-pressed="' + (v === 'i') + '">Interested</button>'
+            + '<button type="button" data-share="' + esc(s.id) + '" data-item="' + esc(x.id) + '" data-v="x" aria-pressed="' + (v === 'x') + '">Not interested</button></div></li>';
+        }).join('') : '<li class="empty">Empty for now.</li>') + '</ul>';
+  }).join('');
 }
 function ordered(list) {
   var F = {}; list.forEach(function (x) { F[x.id] = facts(x); });
@@ -117,17 +158,40 @@ function render() {
   $('ml-when').innerHTML = '<div class="wrow whead"><span></span>' + MON.map(function (m, i) { return '<i' + (i === now ? ' class="now"' : '') + ' title="' + MONTHS[i] + '">' + m + '</i>'; }).join('') + '</div>'
     + timed.map(function (x) { var f = facts(x); return '<div class="wrow"><span>' + esc(x.text) + '</span>' + f.best.split('').map(function (c, i) { return '<i class="' + (c === '1' ? 'on' : '') + (i === now ? ' now' : '') + '" title="' + MONTHS[i] + (c === '1' ? ': a good month' : '') + '"></i>'; }).join('') + '</div>'; }).join('');
   $('ml-msg').textContent = note;
+  $('ml-shared').innerHTML = sharedHtml();
   drawMap();
+}
+// The places of the entry in the form: one line each, with a name to fill in and a way to take it out.
+function drawPlaces() {
+  $('ml-placeswrap').hidden = !pts.length;
+  $('ml-places').innerHTML = pts.map(function (p, i) {
+    return '<li><span>' + (i + 1) + '</span><input data-pn="' + i + '" maxlength="60" value="' + esc(p[3] || '') + '" placeholder="Name of this place' + (p[2] ? ' in ' + esc(show(p[2])) : '') + '" aria-label="Name of place ' + (i + 1) + '" autocomplete="off">'
+      + '<button type="button" class="x" data-px="' + i + '" aria-label="Remove place ' + (i + 1) + '">Remove</button></li>'; }).join('');
+}
+function drawBest() {
+  $('ml-best').innerHTML = MON.map(function (m, i) { return '<button type="button" data-m="' + i + '" aria-pressed="' + (best.charAt(i) === '1') + '" title="' + MONTHS[i] + '" aria-label="' + MONTHS[i] + '">' + SHORT[i] + '</button>'; }).join('');
+}
+function addPlaces(text) {
+  var r = Lib.parsePlaces(text), room = MAXP - pts.length, have = {}, added = 0;
+  pts.forEach(function (p) { if (p[3]) have[p[3].toLowerCase()] = 1; });
+  r.places.forEach(function (p) {
+    if (added >= room || have[p.name.toLowerCase()]) return; have[p.name.toLowerCase()] = 1;
+    pts.push([p.lat, p.lon, Lib.shapeAt(p.lon, p.lat, shapes) || Lib.shapeAt(p.lon + 360, p.lat, shapes) || '', p.name]); added++;
+  });
+  if (added) { $('ml-paste').value = ''; if (pts[0][2] && !$('ml-city').value && !$('ml-country').value) $('ml-country').value = pts[0][2]; }
+  setPinMode(false); drawPlaces(); drawMap();
+  $('ml-pinnote').textContent = added ? added + (added === 1 ? ' place added.' : ' places added.') + (r.skipped ? ' ' + r.skipped + (r.skipped === 1 ? ' line' : ' lines') + ' had no usable coordinates.' : '') + ' Press ' + $('ml-add').textContent + ' to keep them.'
+    : !r.places.length ? 'No place with coordinates found in that text. Each place needs a name, a latitude and a longitude.' : pts.length >= MAXP ? 'An entry holds up to ' + MAXP + ' places.' : 'Those places are already in the list.';
 }
 function say(t) { note = t || ''; if ($('ml-msg')) $('ml-msg').textContent = note; }
 function resetForm() {
-  editing = ''; pts = []; setPinMode(false);
-  $('ml-text').value = ''; $('ml-country').value = ''; $('ml-city').value = '';
+  editing = ''; pts = []; best = '000000000000'; setPinMode(false); drawPlaces(); drawBest();
+  $('ml-text').value = ''; $('ml-country').value = ''; $('ml-city').value = ''; $('ml-note').value = ''; $('ml-paste').value = ''; $('ml-more').open = false; $('ml-own').open = false;
   $('ml-add').textContent = 'Add to my bucket list'; $('ml-cancel').hidden = true; $('ml-pinnote').textContent = '';
 }
 function setPinMode(on) {
   pinMode = !!on; $('ml-pin').setAttribute('aria-pressed', String(pinMode)); $('ml-pin').textContent = pinMode ? 'Now tap the map' : (pts.length ? 'Add another pin' : 'Drop a pin on the map');
-  $('ml-pin').hidden = !pinMode && pts.length >= 10; $('ml-unpin').hidden = !pts.length;
+  $('ml-pin').hidden = !pinMode && pts.length >= MAXP; $('ml-unpin').hidden = !pts.length;
   pane.classList.toggle('pinning', pinMode);
 }
 function submit() {
@@ -139,17 +203,19 @@ function submit() {
   if (!old && list.length >= 200) { say('The list is full: remove something first.'); return; }
   var x = old || { id: Math.random().toString(36).slice(2, 10), place: '', done: false };
   x.text = text; x.country = code ? '' : country; x.code = code;
-  if (pts.length) { x.lat = pts[0][0]; x.lon = pts[0][1]; } else { delete x.lat; delete x.lon; }
-  if (pts.length > 1) x.stops = pts.slice(1).map(function (p) { var s = { lat: p[0], lon: p[1] }; if (p[2]) s.country = p[2]; return s; }); else delete x.stops;
+  if (pts.length) { x.lat = pts[0][0]; x.lon = pts[0][1]; x.first = pts[0][3] || ''; } else { delete x.lat; delete x.lon; delete x.first; }
+  if (pts.length > 1) x.stops = pts.slice(1).map(function (p) { var s = { lat: p[0], lon: p[1] }; if (p[2]) s.country = p[2]; if (p[3]) s.name = p[3]; return s; }); else delete x.stops;
+  x.best = best; x.note = String($('ml-note').value || '').trim().slice(0, 200);   // cleanBucket drops an empty choice of months and an empty note
   if (!code && !x.country && pts.length && pts[0][2]) x.country = pts[0][2];
   if (!old) list.push(x);
   var msg = old ? 'Changed.' : 'Added.'; resetForm(); note = msg; P.setBucket(list, msg);
 }
 function edit(id) {
   var x = P.bucket().filter(function (y) { return y.id === id; })[0]; if (!x) return;
-  editing = id; pts = typeof x.lat === 'number' ? [[x.lat, x.lon, '']].concat((x.stops || []).map(function (s) { return [s.lat, s.lon, s.country || '']; })) : []; setPinMode(false);
+  editing = id; pts = typeof x.lat === 'number' ? [[x.lat, x.lon, '', x.first || '']].concat((x.stops || []).map(function (s) { return [s.lat, s.lon, s.country || '', s.name || '']; })) : [];
+  best = x.best || '000000000000'; setPinMode(false); drawPlaces(); drawBest(); $('ml-note').value = x.note || ''; $('ml-own').open = !!(x.best || x.note);
   $('ml-text').value = x.text; $('ml-city').value = x.code && P.known()[x.code] ? x.code : ''; $('ml-country').value = !$('ml-city').value && isShape[x.country] ? x.country : '';
-  $('ml-add').textContent = 'Save the change'; $('ml-cancel').hidden = false; $('ml-pinnote').textContent = pts.length ? 'This entry has ' + (pts.length === 1 ? 'a pin.' : pts.length + ' pins.') : '';
+  $('ml-add').textContent = 'Save the change'; $('ml-cancel').hidden = false; $('ml-pinnote').textContent = pts.length ? 'This entry has ' + (pts.length === 1 ? 'one place.' : pts.length + ' places.') : '';
   say(''); $('ml-text').focus(); if ($('ml-form').scrollIntoView) $('ml-form').scrollIntoView({ block: 'center' });
 }
 
@@ -169,11 +235,11 @@ function drawMap() {
       if (!pinMode) return;
       var lat = Math.round(e.latlng.lat * 1e4) / 1e4, lon = Math.round(((e.latlng.lng + 540) % 360 - 180) * 1e4) / 1e4;
       var c = Lib.shapeAt(lon, lat, shapes) || Lib.shapeAt(lon + 360, lat, shapes);
-      if (pts.length < 10) pts.push([lat, lon, c || '']); setPinMode(false);
+      if (pts.length < MAXP) pts.push([lat, lon, c || '', '']); setPinMode(false); drawPlaces();
       if (c && pts.length === 1 && !$('ml-city').value) $('ml-country').value = c;
       var names = []; pts.forEach(function (p) { if (p[2] && names.indexOf(show(p[2])) < 0) names.push(show(p[2])); });
-      $('ml-pinnote').textContent = (pts.length === 1 ? 'Pin set' : pts.length + ' pins set') + (names.length ? ' in ' + names.join(', ') : '') + '. Add another pin for the next stop, or press ' + $('ml-add').textContent + ' to keep ' + (pts.length === 1 ? 'it.' : 'them.');
-      drawMap(); $('ml-text').focus();
+      $('ml-pinnote').textContent = (pts.length === 1 ? 'Pin set' : pts.length + ' pins set') + (names.length ? ' in ' + names.join(', ') : '') + '. Give it a name above, add another pin for the next stop, or press ' + $('ml-add').textContent + ' to keep ' + (pts.length === 1 ? 'it.' : 'them.');
+      drawMap(); var last = $('ml-places').querySelector('[data-pn="' + (pts.length - 1) + '"]'); if (last) last.focus();
     });
     map.fitBounds([[-55, -168], [78, 180]]);
   }
@@ -182,10 +248,10 @@ function drawMap() {
   var dot = function (lat, lon, label, cls) { var t = document.createElement('span'); t.textContent = label; L.circleMarker([lat, lon], { radius: 6, weight: 2, className: 'lpin' + (cls || '') }).bindTooltip(t).addTo(pins); };
   list.forEach(function (x) {
     var d = x.code && P.known()[x.code];
-    if (typeof x.lat === 'number') { dot(x.lat, x.lon, x.text, x.done ? ' done' : ''); (x.stops || []).forEach(function (s) { dot(s.lat, s.lon, x.text, x.done ? ' done' : ''); }); }
+    if (typeof x.lat === 'number') placesOf(x).forEach(function (p) { dot(p.lat, p.lon, p.name ? p.name + ' (' + x.text + ')' : x.text, x.done ? ' done' : ''); });
     else if (d && tc && tc.cityPoint) { var p = tc.cityPoint(P.countryOf(d)); if (p) dot(p[0], p[1], x.text + ' (' + d.n + ', shown at the country’s main city)', x.done ? ' done' : ''); }
   });
-  if (!editing || pts.length) pts.forEach(function (p, i) { dot(p[0], p[1], 'Pin ' + (i + 1), ' fresh'); });
+  if (!editing || pts.length) pts.forEach(function (p, i) { dot(p[0], p[1], p[3] || 'Place ' + (i + 1), ' fresh'); });
 }
 function offer(name, at) {
   var box = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p'), btn = document.createElement('button');
@@ -214,7 +280,29 @@ $('ml-city').onchange = function () { if ($('ml-city').value) $('ml-country').va
 $('ml-country').onchange = function () { if ($('ml-country').value) $('ml-city').value = ''; };
 $('ml-form').addEventListener('submit', function (e) { e.preventDefault(); submit(); });
 $('ml-cancel').onclick = function () { resetForm(); say(''); drawMap(); };
-$('ml-unpin').onclick = function () { pts = []; setPinMode(false); $('ml-pinnote').textContent = 'Pins removed.'; drawMap(); };
+$('ml-unpin').onclick = function () { pts = []; setPinMode(false); drawPlaces(); $('ml-pinnote').textContent = 'Places removed.'; drawMap(); };
+$('ml-places').addEventListener('input', function (e) { var i = e.target.getAttribute && e.target.getAttribute('data-pn'); if (i != null && pts[+i]) pts[+i][3] = String(e.target.value || '').trim().slice(0, 60); });
+$('ml-places').addEventListener('click', function (e) { var b = e.target.closest('[data-px]'); if (!b) return; pts.splice(+b.getAttribute('data-px'), 1); setPinMode(false); drawPlaces(); drawMap(); $('ml-pinnote').textContent = 'Place removed.'; });
+$('ml-best').addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (!b) return; var i = +b.getAttribute('data-m'); best = best.slice(0, i) + (best.charAt(i) === '1' ? '0' : '1') + best.slice(i + 1); drawBest(); var again = $('ml-best').querySelector('[data-m="' + i + '"]'); if (again) again.focus(); });
+// The question for an assistant holds the name of the entry and nothing else about the person.
+$('ml-ask').onclick = function () {
+  var what = String($('ml-text').value || '').trim().slice(0, 120);
+  if (!what) { $('ml-pinnote').textContent = 'Write the name of the trip first, under What.'; $('ml-text').focus(); return; }
+  var q = 'List the main places to visit on this trip: "' + what.replace(/"/g, '') + '".\nAnswer only with JSON and nothing else, in exactly this shape:\n{"places":[{"name":"Place name","lat":0.0000,"lon":0.0000}]}\nUp to 15 places, in the order a traveller would visit them. Use towns, parks and sights that have a clear point on the map, with accurate coordinates.';
+  var done = function (ok) { $('ml-pinnote').textContent = ok ? 'Question copied. Paste it into ChatGPT or Claude, then paste the answer here and press Add these places.' : 'Copy the question from the box, paste it into ChatGPT or Claude, then replace it here with the answer.'; if (!ok) { $('ml-paste').value = q; $('ml-paste').select(); } };
+  try { navigator.clipboard.writeText(q).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
+};
+$('ml-use').onclick = function () { addPlaces($('ml-paste').value); };
+$('ml-file').onchange = function () {
+  var f = $('ml-file').files && $('ml-file').files[0]; if (!f) return;
+  if (f.size > 2000000) { $('ml-pinnote').textContent = 'That file is too large: 2 MB at most.'; $('ml-file').value = ''; return; }
+  var r = new FileReader(); r.onload = function () { addPlaces(String(r.result || '')); $('ml-file').value = ''; }; r.onerror = function () { $('ml-pinnote').textContent = 'That file could not be read.'; }; r.readAsText(f);   // read on this device; nothing is uploaded
+};
+$('ml-shared').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-leave')) { if (confirm('Remove this list from yours? The link opens it again.')) P.leave(b.getAttribute('data-leave')); return; }
+  if (b.hasAttribute('data-share')) P.setPick(b.getAttribute('data-share'), b.getAttribute('data-item'), b.getAttribute('aria-pressed') === 'true' ? '' : b.getAttribute('data-v'));
+});
 $('ml-pin').onclick = function () { setPinMode(!pinMode); if (pinMode && $('ml-map').scrollIntoView) $('ml-map').scrollIntoView({ block: 'center' }); };
 $('ml-sort').onchange = function () { sort = $('ml-sort').value; render(); };
 $('ml-list').addEventListener('change', function (e) {
@@ -222,12 +310,19 @@ $('ml-list').addEventListener('change', function (e) {
   var list = P.bucket().slice(); list.forEach(function (x) { if (x.id === c.getAttribute('data-done')) x.done = c.checked; }); note = ''; P.setBucket(list, '');
 });
 $('ml-list').addEventListener('click', function (e) {
+  var a = e.target.closest('a[data-plan]');
+  if (a) {   // hand the places of this entry to the trip form, on this device only
+    var it = P.bucket().filter(function (y) { return y.id === a.getAttribute('data-plan'); })[0];
+    try { if (it && placesOf(it).length) sessionStorage.setItem('tc-newtrip', JSON.stringify({ id: it.id, name: it.text, places: placesOf(it).map(function (p, i) { return { name: p.name || 'Stop ' + (i + 1), lat: p.lat, lon: p.lon }; }) })); else sessionStorage.removeItem('tc-newtrip'); } catch (err) { }
+    return;
+  }
   var b = e.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-edit')) edit(b.getAttribute('data-edit'));
   if (b.hasAttribute('data-rm')) { var id = b.getAttribute('data-rm'), x = P.bucket().filter(function (y) { return y.id === id; })[0]; if (!x || !confirm('Remove "' + x.text + '" from your bucket list?')) return; if (editing === id) resetForm(); note = 'Removed.'; P.setBucket(P.bucket().filter(function (y) { return y.id !== id; }), 'Removed.'); }
 });
 tabs.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) showTab(b.getAttribute('data-v')); });
 tabs.hidden = false;
+drawBest();
 if ($('home-explore')) $('home-explore').textContent = 'Your bucket list: when to go, how safe, what it costs and how far.';
 window.TCMyList = { render: function () { if (!pane.hidden) render(); }, say: say, line: line, shown: function () { showTab(pane.hidden && !month.hidden ? 'month' : 'list'); } };
 showTab('list');

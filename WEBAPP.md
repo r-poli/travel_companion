@@ -63,13 +63,20 @@ If something looks wrong after step 1 or 2, stop and ask before going on: nothin
 
 ## What is new in 3.1
 
-Nothing to run in Supabase: upload the files as for any update. The full list is in [CHANGES-3.1.md](CHANGES-3.1.md).
+Upload the files as for any update, then run **`db/3.1-lists.sql`** once in Supabase (SQL Editor, paste the whole
+file, Run), after `db/3.0-accounts.sql`. It adds no table and changes no row. Until it is run the site works; a
+shared wishlist then shows Top 10 only, and the owner of a bucket list does not see what friends answered.
+The full list is in [CHANGES-3.1.md](CHANGES-3.1.md).
 
 - **Explore opens on My list** when you are signed in: your bucket list, with the best months, safety, cost, the UK
   travel advice and the flight time from London for each entry, a map of the list and a "When to go" grid. The
   month map is the second tab, By month.
-- **Places** replaces Plan for everyone but you (the admin): cities with two buttons, Interested and Not for me.
-  Your Plan is unchanged and shows "Most wanted" from the people who sent you their wishlist link.
+- **Places** replaces Flights for everyone but you (the admin): cities with four choices (Top 10, Interested, Not
+  interested, Undecided) and the full details of each city, without prices. What the people who sent you their
+  wishlist link chose shows on each destination: three stars for Top 10, one for Interested.
+- **Bucket list**: an entry can be a trip with up to twenty named places, pasted from an assistant or from Google
+  Maps, with your own best months. "Plan this trip" starts a guide from those places. A friend who opens your
+  bucket list link says Interested or Not interested on each entry.
 - **Flights, Countries** has a map you can tap.
 - **New trip** can start empty, without an assistant.
 

@@ -109,8 +109,16 @@
     shared_list: function (a) {
       var u = need(), d = db(), s = (d.shares || []).filter(function (x) { return x.id === a.p_id; })[0]; if (!s || (s.owner !== u && !isMember(d, s, u))) throw new Error('not shared with you');
       var ud = (d.user_data || []).filter(function (x) { return x.user_id === s.owner; })[0] || {}, who = { owner_name: nameOf(d, s.owner), owner_color: colorOf(d, s.owner) };
-      if (s.kind === 'wishlist') { var f = (ud.plan && ud.plan.f) || {}; return Object.assign(who, { kind: 'wishlist', codes: Object.keys(f).filter(function (k) { return f[k] === 'w'; }).sort() }); }
+      if (s.kind === 'wishlist') { var f = (ud.plan && ud.plan.f) || {}; return Object.assign(who, { kind: 'wishlist', codes: Object.keys(f).filter(function (k) { return f[k] === 'w'; }).sort(), interested: Object.keys(f).filter(function (k) { return f[k] === 'i'; }).sort() }); }
       return Object.assign(who, { kind: 'bucket', items: ud.bucket || [] });
+    },
+    // db/3.1-lists.sql: the owner of a bucket list link reads the picks of the people on it
+    share_picks: function (a) {
+      var d = db(), s = mine(d, a.p_id, need()); if (s.kind !== 'bucket') return [];
+      return (d.share_members || []).filter(function (m) { return m.share_id === s.id; }).map(function (m) {
+        var ud = (d.user_data || []).filter(function (x) { return x.user_id === m.user_id; })[0] || {};
+        return { name: nameOf(d, m.user_id), color: colorOf(d, m.user_id), picks: (ud.plan && ud.plan.b && ud.plan.b[s.id]) || {} };
+      });
     },
     trip_save_catalog: function (a) { var u = need(), d = db(); if (!/owner|edit/.test(access(d, a.p_trip, u) || '')) throw new Error('not allowed'); d.trips.filter(function (x) { return x.id === a.p_trip; })[0].data.catalog = a.new_catalog; put(d); return true; },
     delete_my_account: function () {

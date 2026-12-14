@@ -194,7 +194,44 @@ function shapeAt(lon, lat, shapes) {
   return '';
 }
 
-var api = { bestMonths: bestMonths, topMonths: topMonths, monthsUntil: monthsUntil, inPolygon: inPolygon, shapeAt: shapeAt, parseIso: parseIso, toIso: toIso, addDays: addDays, diffDays: diffDays, isoWeekday: isoWeekday, todayIso: todayIso, mainMonth: mainMonth, leaveDays: leaveDays,
+// A list of places from pasted text: an assistant's JSON answer, a Google Maps export (GeoJSON), Google Maps links
+// that carry coordinates, or plain lines "Name, lat, lon". Returns { places: [{ name, lat, lon }], skipped }.
+// Everything is checked: a name, a latitude and a longitude in range, at most 20 places, no name twice.
+function parsePlaces(text) {
+  var out = [], skipped = 0, seen = {}, t = String(text || '').slice(0, 400000);
+  function add(name, lat, lon) {
+    name = String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 60);
+    lat = typeof lat === 'string' ? parseFloat(lat) : lat; lon = typeof lon === 'string' ? parseFloat(lon) : lon;
+    if (!name || typeof lat !== 'number' || typeof lon !== 'number' || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) { skipped++; return; }
+    var k = name.toLowerCase(); if (seen[k]) return; seen[k] = 1;
+    out.push({ name: name, lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 });
+  }
+  function walk(o, depth) {
+    if (!o || depth > 6) return;
+    if (Array.isArray(o)) { o.slice(0, 500).forEach(function (x) { walk(x, depth + 1); }); return; }
+    if (typeof o !== 'object') return;
+    var g = o.geometry, p = o.properties || {};
+    if (g && g.type === 'Point' && Array.isArray(g.coordinates)) {   // GeoJSON keeps longitude first
+      var loc = p.location || p.Location || {};
+      add(p.name || p.Title || p.title || loc.name || loc.address || p.address, g.coordinates[1], g.coordinates[0]); return;
+    }
+    if (typeof o.name === 'string' && o.lat != null && (o.lon != null || o.lng != null)) { add(o.name, o.lat, o.lon != null ? o.lon : o.lng); return; }
+    Object.keys(o).slice(0, 50).forEach(function (k) { walk(o[k], depth + 1); });
+  }
+  var a = t.search(/[\[{]/), b = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']')), parsed = null;
+  if (a >= 0 && b > a) { try { parsed = JSON.parse(t.slice(a, b + 1).replace(/,\s*([}\]])/g, '$1')); } catch (e) { parsed = null; } }
+  if (parsed && typeof parsed === 'object') { walk(parsed, 0); return { places: out.slice(0, 20), skipped: skipped }; }
+  t.split(/\r?\n/).forEach(function (line) {
+    line = line.trim(); if (!line) return;
+    var m = /google\.[a-z.]+\/maps\/place\/([^\/@]+)\/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(line);
+    if (m) { var nm = m[1].replace(/\+/g, ' '); try { nm = decodeURIComponent(nm); } catch (e) { } add(nm, m[2], m[3]); return; }
+    m = /^(.*?)[\s,;:|(]+(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\)?\s*$/.exec(line);
+    if (m) add(m[1].replace(/^\s*(?:[-*\u2022]\s*|\d{1,2}[.)]\s+)/, '').replace(/^"|"$/g, ''), m[2], m[3]); else skipped++;
+  });
+  return { places: out.slice(0, 20), skipped: skipped };
+}
+
+var api = { parsePlaces: parsePlaces, bestMonths: bestMonths, topMonths: topMonths, monthsUntil: monthsUntil, inPolygon: inPolygon, shapeAt: shapeAt, parseIso: parseIso, toIso: toIso, addDays: addDays, diffDays: diffDays, isoWeekday: isoWeekday, todayIso: todayIso, mainMonth: mainMonth, leaveDays: leaveDays,
   fits: fits, fliesIn: fliesIn, monthRanges: monthRanges, isStale: isStale, km: km, pathLength: pathLength, shortestOrder: shortestOrder,
   timetable: timetable, hhmm: hhmm, minutesOf: minutesOf, sunTimes: sunTimes, clock: clock, validZone: validZone, zoneGuess: zoneGuess, dueDate: dueDate, dueLabel: dueLabel };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TCLib = api;

@@ -286,7 +286,7 @@ Exact structure of the answer:
 - "sunset": the time of sunset on those dates.
 - "categories": 4 to 6 categories that suit the city, with short lowercase keys without spaces.
 - "places": ${n} places, from the most important to the lesser known, mixing museums, walks, viewpoints, food and places that suit the travellers described.
-- "transport": 5 to 8 sentences on getting around: tickets, the airport link, useful lines.
+- "transport": 5 to 8 sentences on getting around: tickets, the airport link, useful lines.${f.seed && f.seed.length ? '\n- Already chosen for this trip: ' + f.seed.map(p => p.name).join('; ') + '. Do not repeat these as places of their own; choose the places to visit in and around them, spread across all of them.' : ''}
 ${rules(f.lang)}`;
 }
 function promptMore(T) {
@@ -490,6 +490,7 @@ async function wizard() {
     <div class="two"><label class="fld">First day<input type="date" id="wStart"></label><label class="fld">Number of days<input type="number" id="wDays" min="1" max="45" value="4" inputmode="numeric"></label></div>
     <p class="hint">Up to 45 days. One answer from the assistant holds about 28 places: for a longer trip, add the rest afterwards with Catalogue → More places with AI.</p>
     <p class="hint" id="wMonth"></p>
+    <p class="hint" id="wSeed"></p>
     <label class="chk"><input type="checkbox" id="wArr" checked> I arrive in the afternoon of the first day</label>
     <label class="chk"><input type="checkbox" id="wDep" checked> I leave around midday on the last day</label>
     <label class="chk"><input type="checkbox" id="wRoad"> Road trip: several places to stay, moving by car</label>
@@ -500,8 +501,8 @@ async function wizard() {
     <button class="btn primary" id="wMake">Next</button>
   </div>
   <div class="info" id="wStep2" hidden><h3>2 · The catalogue of places</h3><div id="wAi"></div>
-    <details id="wNoAi"><summary>No assistant? Start empty and add places by hand</summary>
-      <p>The trip starts with its days and no places. You add each place yourself in the Catalogue, by tapping where it is on a map.</p>
+    <details id="wNoAi"><summary id="wNoAiS">No assistant? Start empty and add places by hand</summary>
+      <p id="wNoAiP">The trip starts with its days and no places. You add each place yourself in the Catalogue, by tapping where it is on a map.</p>
       <p class="hint">Tap the map roughly where you will stay. Zoom in as far as you like; the neighbourhood is enough.</p><div id="wMap" class="lmap pick"></div>
       <p class="err" id="wE2" role="alert"></p><button class="btn" type="button" id="wEmpty">Create an empty trip</button>
     </details></div>`;
@@ -513,9 +514,24 @@ async function wizard() {
   if (pDate(pre.get('start'))) $('wStart').value = pre.get('start');
   const preDest = /^[A-Z0-9]{3}$/.test(pre.get('dest') || '') ? pre.get('dest') : '';
   if (pm >= 0 && pm <= 11) $('wMonth').textContent = 'Month chosen in the planner: ' + MON[pm] + '.';
+  // Arriving from the bucket list: the places of that entry are the trip's first places. They were put in
+  // sessionStorage by the page the person came from, on this device; they are checked here like any other input.
+  let seed = [];
+  try {
+    const s = JSON.parse(sessionStorage.getItem('tc-newtrip') || 'null');
+    if (s && pre.get('from') && String(s.id) === pre.get('from') && Array.isArray(s.places)) seed = s.places.slice(0, 20)
+      .map(p => ({ name: str(p && p.name, 60).trim(), lat: num(p && p.lat, NaN), lon: num(p && p.lon, NaN) }))
+      .filter(p => p.name && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180 && !(p.lat === 0 && p.lon === 0));
+  } catch (e) { seed = []; }
+  if (seed.length) {
+    $('wSeed').textContent = 'Starts with ' + seed.length + (seed.length === 1 ? ' place' : ' places') + ' from your bucket list: ' + seed.map(p => p.name).join(', ') + '. You can add more afterwards.';
+    // places far apart are a trip with several places to stay, not a walk around one city
+    if (seed.some(p => TL.km([seed[0].lat, seed[0].lon], [p.lat, p.lon]) > 60)) $('wRoad').checked = true;
+  }
+  const seedPlaces = (categories, taken) => cleanPlaces(seed.map(p => ({ name: p.name, lat: p.lat, lon: p.lon, cat: 'Bucket list', stars: 5, hours: 2, desc: 'From your bucket list.' })), days, categories, taken).out;
   let form = null, days = null, emptyAt = null, emptyMap = null;
   $('wMake').onclick = () => {
-    const f = { name: $('wName').value.trim(), city: $('wCity').value.trim(), start: $('wStart').value, n: Math.round(num($('wDays').value, 0)), stay: $('wStay').value.trim(), who: $('wWho').value.trim(), road: $('wRoad').checked, lang: $('wLang').value === 'Italian' ? 'Italian' : 'English' };
+    const f = { name: $('wName').value.trim(), city: $('wCity').value.trim(), start: $('wStart').value, n: Math.round(num($('wDays').value, 0)), stay: $('wStay').value.trim(), who: $('wWho').value.trim(), road: $('wRoad').checked, lang: $('wLang').value === 'Italian' ? 'Italian' : 'English', seed };
     if (!f.city) f.city = f.name;
     $('wErr1').textContent = !f.name ? 'Give the trip a name.' : !pDate(f.start) ? 'Choose the first day.' : !(f.n >= 1 && f.n <= MAXDAYS) ? 'The number of days goes from 1 to ' + MAXDAYS + '.' : '';
     if ($('wErr1').textContent) return;
@@ -524,6 +540,7 @@ async function wizard() {
     $('wC').onclick = () => copyText($('wP').value, $('wP'));
     $('wX').onclick = () => { location.href = './'; };
     $('wG').onclick = create;
+    if (seed.length) { $('wNoAiS').textContent = 'No assistant? Start with the places from your bucket list'; $('wNoAiP').textContent = 'The trip starts with its days and the ' + seed.length + (seed.length === 1 ? ' place' : ' places') + ' from your bucket list. You add more in the Catalogue. Tapping the map below is optional.'; $('wEmpty').textContent = 'Create the trip with these places'; }
     $('wEmpty').onclick = createEmpty; emptyAt = null; if (emptyMap) { try { emptyMap.remove(); } catch (e) { } emptyMap = null; }
     $('wNoAi').ontoggle = () => {
       if (!$('wNoAi').open || emptyMap || !window.L) return;
@@ -541,8 +558,11 @@ async function wizard() {
     try {
       const o = parseAi($('wJ').value), categories = {};
       Object.entries(o.categories && typeof o.categories === 'object' ? o.categories : {}).slice(0, 10).forEach(([k, v]) => { const s = slug(k); if (s) categories[s] = str(v, 30); });
-      const { out, dropped } = cleanPlaces(o.places, days, categories, new Set());
-      if (out.length < 3) throw new Error('I found only ' + out.length + ' valid places in the answer. Ask for the complete JSON again.');
+      const taken = new Set(), first = seedPlaces(categories, taken);   // the places from the bucket list come first
+      const got = cleanPlaces(o.places, days, categories, taken), dropped = got.dropped;
+      if (got.out.length < 3) throw new Error('I found only ' + got.out.length + ' valid places in the answer. Ask for the complete JSON again.');
+      const same = (a, b) => { a = a.toLowerCase(); b = b.toLowerCase(); return a === b; };
+      const out = first.filter(p => !got.out.some(q => same(p.name, q.name))).concat(got.out);
       const blat = num(o.base && o.base.lat, NaN), blon = num(o.base && o.base.lon, NaN);
       const base = Math.abs(blat) <= 90 && Math.abs(blon) <= 180 && !(blat === 0 && blon === 0) ? [+blat.toFixed(4), +blon.toFixed(4)] : [out[0].lat, out[0].lon];
       const stays = [];
@@ -569,12 +589,14 @@ async function wizard() {
   // A trip with no places yet, for people who do not use an assistant: the places are added by hand in the Catalogue.
   function createEmpty() {
     const err = $('wE2'); err.textContent = '';
-    if (!emptyAt) { err.textContent = 'Tap the map roughly where you will stay, so the trip knows where it is.'; return; }
+    const categories = { sights: 'Sights', food: 'Food and drink', outdoors: 'Outdoors', other: 'Other' }, catalog = seedPlaces(categories, new Set());
+    const at = emptyAt || (catalog.length ? [+catalog[0].lat.toFixed(4), +catalog[0].lon.toFixed(4)] : null);   // with places from the bucket list, the first one will do
+    if (!at) { err.textContent = 'Tap the map roughly where you will stay, so the trip knows where it is.'; return; }
     const s = pDate(form.start), id = ((slug(form.name).slice(0, 24) || 'trip') + '-' + Math.random().toString(36).slice(2, 6)).replace(/^-+/, 'v');
     days.forEach(d => { delete d.stay; });
-    store({ id, db: true, title: form.name, city: form.city, lang: form.lang, wikiLang: wikiOf(form.lang), dates: fmtRange(s, addDays(s, form.n - 1)), base: emptyAt,
-      sunset: '', cap: { am: 3.5, pm: 3.5 }, pace: { detour: 1.25, minPerKm: 13 }, days, categories: { sights: 'Sights', food: 'Food and drink', outdoors: 'Outdoors', other: 'Other' }, catalog: [], guide: {}, transport: '', strings: {},
-      mode: form.road ? 'road' : 'city', stays: [], tz: TL.zoneGuess(form.city, emptyAt[1]), dest: preDest }, $('wEmpty'), err, false);
+    store({ id, db: true, title: form.name, city: form.city, lang: form.lang, wikiLang: wikiOf(form.lang), dates: fmtRange(s, addDays(s, form.n - 1)), base: at,
+      sunset: '', cap: { am: 3.5, pm: 3.5 }, pace: { detour: 1.25, minPerKm: 13 }, days, categories, catalog, guide: {}, transport: '', strings: {},
+      mode: form.road ? 'road' : 'city', stays: [], tz: TL.zoneGuess(form.city, at[1]), dest: preDest }, $('wEmpty'), err, false);
   }
   async function store(T, btn, err, partial) {
     btn.disabled = true;

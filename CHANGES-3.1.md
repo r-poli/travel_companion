@@ -87,6 +87,37 @@ Changed
 - `sw.js`: the new files in the offline list
 - `tests/web/lib.test.js`, `tests/web/smoke.js`
 
+## Asked for by the owner on 14 December 2026
+
+This part needs a database script: **`db/3.1-lists.sql`**, run once in Supabase after `db/3.0-accounts.sql`. It adds
+no table and changes no row. Until it is run the site works, with two things missing: a shared wishlist shows
+Top 10 only, and the owner of a bucket list does not see what friends answered.
+
+- **Places, for everyone but the admin:** each city has "More about …": all the highlights, the best time to visit,
+  the recommended stay, the flight, the season, the country snapshot, the weather through the year, the map links
+  and "Create travel guide". Still no prices.
+- **A shared wishlist shows Top 10 and Interested.** Before, only Top 10 (the admin's Wishlist). Visited and Not
+  interested are still never shown. This also applies to links that were already sent.
+- **What friends chose is on each destination**, as a small box with their name: three stars for Top 10, one for
+  Interested. The "Most wanted" line and the long lists under Sharing are gone.
+- **Bucket list, a trip with its places.** An entry holds up to twenty named places. They come from pins on the map,
+  or from pasted text: an assistant's answer ("Copy a question for an assistant" writes the question; it holds the
+  name of the entry and nothing else), Google Maps links that carry coordinates, a Google Maps export of saved
+  places, or lines such as `El Calafate, -50.34, -72.26`. A file is read on the device and not uploaded.
+  A "Want to go" list exported from Google Maps as a spreadsheet has names and no coordinates, so it cannot be
+  used as it is.
+- **Best months can be chosen by the person**, and a note added, for each entry. The chosen months replace the
+  app's in the card, the order and the "When to go" grid.
+- **"Plan this trip" starts the guide from the entry's places.** They are the first places of the new trip, under a
+  category "Bucket list"; the assistant is asked for places in and around them. Without an assistant the trip is
+  created with those places alone. Places more than 60 km apart tick "Road trip".
+- **A friend picks on a shared bucket list:** Interested or Not interested on each entry, under Bucket list. The
+  picks are kept in the friend's own account; the owner of the list sees them on each entry, by name.
+
+Files: `db/3.1-lists.sql` (new), `tests/db/accounts.test.mjs` (one new test), `lib.js` (`parsePlaces`),
+`tests/web/lib.test.js`, `plan.js`, `mylist.js`, `index.html`, `guide/engine.js`, `guide/styles.css`, `account.js`,
+`privacy.html`, `tests/web/fake-supabase.js`, `tests/web/smoke.js`.
+
 ## Tested, and not
 
 Checked in a browser at phone size against the stand-in database (`tests/web/devserver.py`), as the admin and as a
