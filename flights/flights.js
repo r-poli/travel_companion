@@ -1,5 +1,5 @@
-/* Flights: a private flight log. One row per flight in the Supabase table "flights", readable and writable
-   only by the signed-in owner. The map and the statistics are computed in the browser and redraw after every change.
+/* Travel Companion: Flights, a private flight log. One row per flight in the Supabase table "flights", and each person reads and writes
+   only their own flights. The map and the statistics are computed in the browser and redraw after every change.
    Everything typed by the user is escaped before it is shown. */
 (function () {
 'use strict';
@@ -62,7 +62,7 @@ let sb = null, uid = null, email = '', flights = [], loaded = false, view = 'log
 let visited = new Set(), visitedOk = true, cq = '';   // countries you have been to: your own list, never filled in from flights
 const okCfg = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(CFG.supabaseUrl || '') && !!CFG.supabaseKey && !/^sb_secret_/.test(CFG.supabaseKey);
 if (okCfg && window.supabase && window.supabase.createClient) {
-  try { sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey); sb.auth.onAuthStateChange((ev, s) => { setTimeout(() => onAuth(s), 0); }); } catch (e) { sb = null; }
+  try { sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey); if (window.TCAccount) window.TCAccount.init(sb); sb.auth.onAuthStateChange((ev, s) => { setTimeout(() => onAuth(s), 0); }); } catch (e) { sb = null; }
 }
 if (!sb) { $('view').innerHTML = '<div class="warnbox">The flight log needs the database connection in config.js.</div>'; }
 function onAuth(s) {
@@ -70,33 +70,26 @@ function onAuth(s) {
   uid = id; email = id ? (s.user.email || '') : ''; loaded = false; flights = [];
   if (uid) load(); else render();
 }
-function openAuth() { $('authErr').textContent = ''; $('auth').hidden = false; $('authEmail').focus(); }
-$('authCancel').onclick = () => $('auth').hidden = true;
-$('auth').addEventListener('click', e => { if (e.target === $('auth')) $('auth').hidden = true; });
-$('authForm').onsubmit = async e => {
-  e.preventDefault(); $('authGo').disabled = true; $('authErr').textContent = '';
-  try { const { error } = await sb.auth.signInWithPassword({ email: $('authEmail').value.trim(), password: $('authPass').value }); if (error) $('authErr').textContent = 'Sign-in failed: check email and password.'; else { $('authPass').value = ''; $('auth').hidden = true; } }
-  catch (x) { $('authErr').textContent = 'Sign-in failed: are you offline?'; }
-  $('authGo').disabled = false;
-};
+function openAuth() { if (window.TCAccount) window.TCAccount.open('signin'); }
 function renderAcct() {
-  $('acct').innerHTML = !sb ? '' : uid ? `<span>● Signed in · ${esc(email)}</span><button class="btn sm" id="acctOut">Sign out</button>` : '<span>The flight log is private.</span><button class="btn sm" id="acctIn">Sign in</button>';
+  $('acct').innerHTML = !sb ? '' : uid ? `<span>● Signed in · ${esc(email)}</span><span class="linkrow"><button class="btn sm" id="acctMe">Account</button><button class="btn sm" id="acctOut">Sign out</button></span>` : '<span>Your flight log is kept under your account.</span><button class="btn sm" id="acctIn">Sign in</button>';
   if ($('acctIn')) $('acctIn').onclick = openAuth;
-  if ($('acctOut')) $('acctOut').onclick = async () => { try { await sb.auth.signOut(); } catch (e) { } };
+  if ($('acctMe')) $('acctMe').onclick = () => window.TCAccount && window.TCAccount.open('account');
+  if ($('acctOut')) $('acctOut').onclick = () => { if (window.TCAccount) window.TCAccount.signOut(); else sb.auth.signOut(); };
 }
 
 // ---------- data ----------
 async function load() {
   try {
-    const a = await sb.rpc('is_admin');   // the flight log belongs to the one admin account
-    if (a.error) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = `<div class="warnbox">${/PGRST202|42883/.test(a.error.code || '') ? 'The database is not up to date: run setup.sql again in Supabase.' : 'Could not reach the database. The flight log needs a connection.'}</div>`; renderAcct(); return; }
-    if (a.data !== true) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = '<div class="warnbox">This account has no access to the flight log.</div>'; renderAcct(); return; }
+    const a = await sb.rpc('my_account');   // every person has a flight log of their own; this also makes sure the account exists
+    if (a.error) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = `<div class="warnbox">${/PGRST202|42883/.test(a.error.code || '') ? 'The database needs the 3.0 update: run db/3.0-accounts.sql in Supabase.' : 'Could not reach the database. The flight log needs a connection.'}</div>`; renderAcct(); return; }
+    if (!a.data || !a.data.user_id) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = '<div class="warnbox">This account could not be loaded. Sign out and in again.</div>'; renderAcct(); return; }
     const { data, error } = await sb.from('flights').select('*').order('date', { ascending: false }).order('created_at', { ascending: false });
-    if (error) { $('view').innerHTML = `<div class="warnbox">${/42P01|PGRST205/.test(error.code || '') ? 'The database has no flights table yet: run setup.sql again in Supabase.' : 'Could not load the flights (' + esc(error.code || 'error') + ').'}</div>`; renderAcct(); return; }
+    if (error) { $('view').innerHTML = `<div class="warnbox">${/42P01|PGRST205/.test(error.code || '') ? 'The database is not up to date: see "Updating" in WEBAPP.md.' : 'Could not load the flights (' + esc(error.code || 'error') + ').'}</div>`; renderAcct(); return; }
     flights = data || [];
     const vc = await sb.from('visited_countries').select('code');
     visitedOk = !vc.error; visited = new Set((vc.data || []).map(r => r.code).filter(c => countries().by[c]));
-    loaded = true; render();
+    loaded = true; render(); prefill();
   } catch (e) { $('view').innerHTML = '<div class="warnbox">Could not reach the database. The flight log needs a connection.</div>'; renderAcct(); }
 }
 const sorted = () => flights.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.created_at || '').localeCompare(String(a.created_at || '')));
@@ -112,13 +105,13 @@ function render() {
   if (lmap) { try { lmap.remove(); } catch (e) { } lmap = null; }
   renderAcct();
   if (!sb) return;
-  if (!uid) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = '<div class="info"><h3>Private section</h3><p>Sign in to see and edit the flight log.</p><p><button class="btn primary" id="needLogin">Sign in</button></p></div>'; $('needLogin').onclick = openAuth; return; }
+  if (!uid) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = '<div class="info"><h3>Private section</h3><p>Sign in, or create an account, to keep a flight log of your own.</p><p><button class="btn primary" id="needLogin">Sign in or create an account</button></p></div>'; $('needLogin').onclick = openAuth; return; }
   if (!loaded) { $('view').innerHTML = '<div class="empty">Loading…</div>'; return; }
   $('sub').textContent = flights.length + (flights.length === 1 ? ' flight' : ' flights');
   $('tabs').innerHTML = tabList().map(([v, l]) => `<button class="tab" role="tab" aria-selected="${view === v}" data-v="${v}">${l}</button>`).join('');
   $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; render(); window.scrollTo({ top: 0 }); });
   $('view').innerHTML = view === 'map' ? renderMap() : view === 'countries' ? renderCountries() : view === 'stats' ? renderStats() : view === 'miles' ? renderMiles() : view === 'todo' ? renderTodo() : renderLog();
-  bind(); if (view === 'map') mountMap();
+  bind(); if (view === 'map') mountMap(); if (view === 'countries') mountCountries();
 }
 const rowHtml = f => `<div class="frow" data-id="${esc(f.id)}"><h3><span class="code">${esc(f.from_code)} → ${esc(f.to_code)}</span> · ${esc(f.airline || 'Airline not set')}</h3><button class="linkbtn" data-edit="${esc(f.id)}">Edit ✎</button>
   <div class="m">${f.date === UNKNOWN ? 'Date not known (1 Jan 2000)' : esc(fmtDate(f.date))} · ${esc(f.from_name)} → ${esc(f.to_name)} · ${fmtN(f.distance_km)} km${f.aircraft ? ' · ' + esc(f.aircraft) + (f.aircraft_guess ? ' <span class="tag guess">guess</span>' : '') : ''}${f.cabin && f.cabin !== 'economy' ? ' · ' + esc(CABINS[f.cabin] || '') : ''}${f.notes ? ' · ' + esc(f.notes) : ''}</div></div>`;
@@ -190,17 +183,25 @@ function mountMap() {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(lmap);
     const show = (title, list) => { $('mapNote').innerHTML = `<b>${esc(title)}</b> · ${list.length} ${list.length === 1 ? 'flight' : 'flights'}`; $('mapList').innerHTML = list.map(rowHtml).join(''); bindRows($('mapList')); };
     const routes = {}; flights.forEach(f => { const k = routeKey(f); (routes[k] = routes[k] || []).push(f); });
-    Object.entries(routes).forEach(([k, list]) => { const f = list[0]; arc([f.from_lat, f.from_lon], [f.to_lat, f.to_lon]).forEach(seg => L.polyline(seg, { color: '#C2610C', weight: Math.min(7, 1 + list.length * 0.5), opacity: .55 }).addTo(lmap).bindTooltip(k + ' · ' + list.length + '×').on('click', () => show(k, list))); });
+    Object.entries(routes).forEach(([k, list]) => { const f = list[0]; arc([f.from_lat, f.from_lon], [f.to_lat, f.to_lon]).forEach(seg => L.polyline(seg, { color: '#C2610C', weight: Math.min(7, 1 + list.length * 0.5), opacity: .55 }).addTo(lmap).bindTooltip(esc(k + ' · ' + list.length + '×')).on('click', () => show(k, list))); });
     const aps = {}; flights.forEach(f => [[f.from_code, f.from_lat, f.from_lon, f.from_name], [f.to_code, f.to_lat, f.to_lon, f.to_name]].forEach(([c, la, lo, n]) => { (aps[c] = aps[c] || { la, lo, n, list: [] }).list.push(f); }));
     const pts = [];
-    Object.entries(aps).forEach(([c, a]) => { pts.push([a.la, a.lo]); L.circleMarker([a.la, a.lo], { radius: Math.min(14, 3 + Math.sqrt(a.list.length) * 1.4), color: '#fff', weight: 1.5, fillColor: '#101D30', fillOpacity: .9 }).addTo(lmap).bindTooltip(c + ' · ' + a.n + ' · ' + a.list.length + '×').on('click', () => show(c + ' ' + a.n, a.list)); });
+    Object.entries(aps).forEach(([c, a]) => { pts.push([a.la, a.lo]); L.circleMarker([a.la, a.lo], { radius: Math.min(14, 3 + Math.sqrt(a.list.length) * 1.4), color: '#fff', weight: 1.5, fillColor: '#101D30', fillOpacity: .9 }).addTo(lmap).bindTooltip(esc(c + ' · ' + a.n + ' · ' + a.list.length + '×')).on('click', () => show(c + ' ' + a.n, a.list)); });
     lmap.fitBounds(L.latLngBounds(pts).pad(0.08));
   } catch (e) { el.outerHTML = '<div class="empty">The map did not load.</div>'; lmap = null; }
 }
 
 // ---------- add / edit ----------
-function flightForm(f) {
-  const v = f || { date: today(), airline: '', from_code: '', to_code: '', aircraft: '', cabin: 'economy', notes: '' }, A = airports();
+// Arriving from a trip guide ("Log the flight"): the form opens with what the booking knew. Nothing is saved until you press Save.
+let prefilled = false;
+function prefill() {
+  const q = new URLSearchParams(location.search); if (prefilled || !q.has('add')) return; prefilled = true;
+  const A = airports(), code = c => A[String(c || '').toUpperCase()] ? String(c).toUpperCase() : '';
+  flightForm(null, { date: /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') ? q.get('date') : today(), airline: String(q.get('airline') || '').slice(0, 60), from_code: code(q.get('from')), to_code: code(q.get('to')), aircraft: '', cabin: 'economy', notes: '' });
+  try { history.replaceState(null, '', location.pathname); } catch (e) { }
+}
+function flightForm(f, start) {
+  const v = f || start || { date: today(), airline: '', from_code: '', to_code: '', aircraft: '', cabin: 'economy', notes: '' }, A = airports();
   const lab = c => A[c] ? A[c].name + ' (' + c + ')' : '', airlines = [...new Set(flights.map(x => x.airline).filter(Boolean))].sort();
   modal(`<h3>${f ? 'Edit flight' : 'Add a flight'}</h3>
     <div class="two"><label class="fld">Date<input type="date" id="fDate" value="${v.date === UNKNOWN ? '' : esc(v.date)}"></label><label class="fld">Airline<input id="fAirline" list="fAirlines" maxlength="60" value="${esc(v.airline)}" placeholder="British Airways"><datalist id="fAirlines">${airlines.map(a => `<option value="${esc(a)}">`).join('')}</datalist></label></div>
@@ -278,14 +279,38 @@ function countryLists() {
   }).join('') || '<div class="empty">No country matches.</div>';
 }
 function renderCountries() {
-  if (!visitedOk) return '<div class="warnbox">The database needs one update before countries can be saved: run setup.sql again in Supabase (see START-HERE.md).</div>';
+  if (!visitedOk) return '<div class="warnbox">The database is not up to date, so countries cannot be saved yet: see "Updating" in WEBAPP.md.</div>';
   const C = countries(), sg = suggested();
   return `<p class="linkrow"><button class="btn primary" id="shareCard">Share card</button></p>
     <div class="kpis"><div class="kpi"><b id="ccCount">${visited.size}</b><span>${visited.size === 1 ? 'country' : 'countries'} visited</span></div></div>
     ${sg.length ? `<div class="info" id="ccSugg"><h3>From your flights</h3><p>Your flights started or ended in ${sg.length === 1 ? 'a country that is' : sg.length + ' countries that are'} not ticked: ${esc(sg.map(c => C.by[c].name).join(', '))}.</p><p class="linkrow"><button class="btn sm primary" id="ccAll">Add ${sg.length === 1 ? 'it' : 'them all'}</button><button class="btn sm" id="ccHide">Do not suggest these</button></p></div>` : ''}
+    <div class="mapbox"><div id="ccmap" class="lmap world ccmap" role="img" aria-label="World map: the countries you have visited are filled in"></div></div>
+    <p class="note">Tap a country on the map to tick or untick it. Small countries are easier to find in the list below.</p>
     <label class="fld">Search a country<input id="cq" type="search" value="${esc(cq)}" placeholder="Vatican City"></label>
     <div id="cclist">${countryLists()}</div>
     <p class="asof">The list has the 193 member states of the United Nations plus Vatican City and Palestine. Tick the countries you have been to, however you got there.</p>`;
+}
+// The same list on a map: visited countries filled, the rest pale. No map tiles: the shapes are part of the site.
+let ccView = null;
+function mountCountries() {
+  const el = $('ccmap'); if (!el) return;
+  const L = window.L, W = window.TCWorld, C = countries();
+  if (!L || !W || !W.shapes().length) { el.parentNode.hidden = true; return; }
+  try {
+    lmap = L.map(el, { minZoom: 0, maxZoom: 6, zoomSnap: 0.25, attributionControl: false, maxBounds: [[-85, -200], [85, 200]], worldCopyJump: false });
+    const layer = L.geoJSON(W.geojson(), {
+      filter: f => f.properties.name !== 'Antarctica',
+      style: f => ({ className: 'cshape' + (f.properties.code ? '' : ' nocode') + (visited.has(f.properties.code) ? ' on' : ''), weight: 0.6 }),
+      onEachFeature: (f, lyr) => {
+        const code = f.properties.code, name = code && C.by[code] ? C.by[code].name : f.properties.name, tip = document.createElement('span');
+        tip.textContent = name + (code ? (visited.has(code) ? ': visited' : '') : ': not in the list');
+        lyr.bindTooltip(tip, { sticky: true });
+        if (code && C.by[code]) lyr.on('click', () => { ccView = { c: lmap.getCenter(), z: lmap.getZoom() }; setVisited([code], !visited.has(code)); });
+      }
+    }).addTo(lmap);
+    if (ccView) lmap.setView(ccView.c, ccView.z, { animate: false }); else lmap.fitBounds([[-55, -168], [78, 180]]);
+    lmap.on('moveend', () => { ccView = { c: lmap.getCenter(), z: lmap.getZoom() }; });
+  } catch (e) { el.parentNode.hidden = true; }
 }
 function bindCountries() { $('view').querySelectorAll('[data-cc]').forEach(b => b.onchange = () => setVisited([b.dataset.cc], b.checked)); }
 async function setVisited(codes, on) {

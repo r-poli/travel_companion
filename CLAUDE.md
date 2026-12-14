@@ -1,5 +1,12 @@
 # CLAUDE.md - Photo Atlas (unified app)
 
+> **Two apps live in this repository.** This file is about Photo Atlas (`photoatlas/`, `tests/test_*.py`).
+> For the website, Travel Companion (`index.html`, `guide/`, `flights/`, `account.js`, `lib.js`, `db/`, `tests/web`,
+> `tests/db`), read `HANDOVER.md` and then `BACKLOG.md` before changing anything. The two apps share no code.
+> Three things from there that hold from the first minute: every feature is proposed to the owner and approved
+> before it is built; the items the owner rejected are listed in `BACKLOG.md` and are not to be built; who may see
+> what is decided by the database script in `db/` and its tests in `tests/db`, never by the page.
+
 One app for one person's photo archive on Windows: backup, viewing, map and trips. It
 replaces three older ad-hoc tools (a backup script, a one-off folder reorganiser and a
 single-HTML viewer). README.md is the end-user guide and has a "For developers" section;

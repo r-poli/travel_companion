@@ -1,12 +1,14 @@
-/* Travel Companion 1.3: trip guide engine.
+/* Travel Companion: trip guide engine.
    - Trips live in Supabase: created in the app or imported from a backup file.
-   - The admin signs in and can do everything. A travel companion opens a personal link, enters a password,
-     and can change the day plan and the catalogue of the trips they were added to, and read the bookings.
+   - Every person has an account and their own trips. A trip can be shared by link: whoever opens the link, signed in,
+     sees it; the owner decides whether they may change the plan and the places, and whether they see the bookings.
    - Opened trips are kept on the device, work offline, and sync through Supabase.
    - Everything that comes from the database or from ChatGPT/Claude is escaped before it is shown. */
 (function () {
 'use strict';
 const CFG = window.TRIP_CONFIG || {};
+if (CFG.planner === undefined) CFG.planner = '../';   // the guides live beside the route planner
+const TL = window.TCLib;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const md = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/https?:\/\/[^\s<]+[^\s<.,;:)]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
@@ -15,7 +17,7 @@ const ls = {
   get(k) { try { const r = localStorage.getItem(k); return r == null ? null : JSON.parse(r); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
   del(k) { try { localStorage.removeItem(k); } catch (e) { } },
-  wipe() { try { Object.keys(localStorage).filter(k => /^(tripplan:|trippriv:|tripdata:|tripdirty:|triplist$|lastuid$|adminok$)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { } }
+  wipe() { if (window.TCAccount) window.TCAccount.wipe(); else { try { Object.keys(localStorage).filter(k => /^(tripplan:|trippriv:|tripdata:|tripdirty:|triprole:|triplist$|lastuid$|adminok$)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { } try { caches.delete('tripfiles'); } catch (e) { } } }
 };
 const online = () => navigator.onLine !== false;
 // When the guides live beside the route planner, config.js sets planner: "../" (a relative path only).
@@ -24,7 +26,7 @@ const HOME = /^(\.\.\/)+$/.test(CFG.planner || '') ? CFG.planner : '';
 function setSuite(mode, inv) {
   if (!HOME || !$('suite')) return;
   const q = inv ? '?invite=' + encodeURIComponent(inv.token) + '&n=' + encodeURIComponent(inv.name || '') : '';
-  $('suite').innerHTML = `<a href="${HOME}${q}#map">Explore</a>${mode ? `<a href="${HOME}${q}#routes">Plan</a>` : ''}<b aria-current="page">Guides</b>${mode === 'admin' ? `<a href="${HOME}flights/">Flights</a>` : ''}`;
+  $('suite').innerHTML = `<a href="${HOME}${q}#map">${mode ? 'Bucket list' : 'Explore'}</a>${mode ? `<a href="${HOME}${q}#routes">${window.TCPlanName ? window.TCPlanName() : 'Flights'}</a>` : ''}<b aria-current="page">Guides</b>${mode === 'admin' ? `<a href="${HOME}flights/">Log</a>` : ''}`;
   $('suite').hidden = false;
   const logo = document.querySelector('.mast h1 a'); if (logo) logo.setAttribute('href', HOME + q + (q ? '#routes' : '#home'));
 }
@@ -48,21 +50,43 @@ const isoWd = d => (d.getDay() + 6) % 7 + 1;
 const longDate = i => { const d = pDate(i); return d ? WDL[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() : (i || 'No date'); };
 function fmtRange(a, b) { return a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear() ? (a.getDate() === b.getDate() ? '' : a.getDate() + '–') + b.getDate() + ' ' + MON[b.getMonth()] + ' ' + b.getFullYear() : a.getDate() + ' ' + MON[a.getMonth()] + ' – ' + b.getDate() + ' ' + MON[b.getMonth()] + ' ' + b.getFullYear(); }
 const slug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-const COLORS = ['#c0392b', '#b8740f', '#2e8b57', '#2f6fb3', '#7d4fa3', '#0f8a8a', '#a8456e', '#6b7a1f'];
+// One colour per day, in order; after the tenth day they start again. A day can also carry its own colour.
+const PALETTE = ['#C0392B', '#1F6FB5', '#2E8B57', '#B8740F', '#7D4FA3', '#0F8A8A', '#C2478A', '#6B7A1F', '#3F5873', '#8E5B3A'];
+const dayColor = (d, i) => /^#[0-9a-f]{6}$/i.test(d && d.color || '') ? d.color : PALETTE[i % PALETTE.length];
+// Short label of a day: "Tue 4", with the month when the trip is long or crosses into another month.
+const dayLabelOf = (d, long) => WD[d.getDay()] + ' ' + d.getDate() + (long ? ' ' + MON[d.getMonth()].slice(0, 3) : '');
+const spansMonths = (s, n) => n > 14 || s.getMonth() !== addDays(s, n - 1).getMonth();
+const MAXDAYS = 45;
+// Small line icons for the bar at the bottom of the phone screen.
+const ICON = {
+  itin: '<path d="M7 3v4M17 3v4M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 13h3M8 16.5h6"/>',
+  map: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+  cat: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  book: '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 6v12" stroke-dasharray="0"/>',
+  guide: '<path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM17 20h2V7"/>',
+  more: '<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>'
+};
+const icon = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`;
+// Tickets and documents attached to bookings: kept in a private storage bucket, and on this device once opened.
+const BUCKET = 'trip-files', FILECACHE = 'tripfiles', fileKey = path => '/__tripfile__/' + path;
+async function cachedFile(path) { try { const c = await caches.open(FILECACHE), r = await c.match(fileKey(path)); return r ? await r.blob() : null; } catch (e) { return null; } }
+async function cacheFile(path, blob) { try { const c = await caches.open(FILECACHE); await c.put(fileKey(path), new Response(blob, { headers: { 'Content-Type': blob.type || 'application/octet-stream' } })); return true; } catch (e) { return false; } }
+async function uncacheFile(path) { try { const c = await caches.open(FILECACHE); await c.delete(fileKey(path)); } catch (e) { } }
+const shortDate = i => { const d = pDate(i); return d ? d.getDate() + ' ' + MON[d.getMonth()].slice(0, 3) : ''; };
 const randomPass = () => { const A = 'abcdefghjkmnpqrstuvwxyz23456789', b = new Uint8Array(8); try { crypto.getRandomValues(b); } catch (e) { for (let i = 0; i < 8; i++) b[i] = Math.random() * 256; } return [...b].map(x => A[x % A.length]).join(''); };
 
 // ---------- Supabase and sign-in ----------
 let sb = null, uid = null, email = '', assumed = false, authKnown = false, tripStatus = null, shareMode = false;
 const authWaiters = [], authListeners = [];
 const authReady = new Promise(r => authWaiters.push(r));
-// There is one admin: the account named in the database. Any other sign-in gets nothing.
+// "admin" here means: a signed-in person with an account. (The name is from the time there was one account only.)
 // adminSure: the server answered. Without an answer (no connection) the device trusts what the server last confirmed here,
 // so a trip saved on the phone still opens on a plane; the database itself never relies on this.
-let admin = false, adminKnown = false, adminSure = false;
+let admin = false, adminKnown = false, adminSure = false, needsDb = false;
 async function checkAdmin() {
   if (!sb || !uid) return;
   let res = null;
-  try { const { data, error } = await sb.rpc('is_admin'); if (!error) res = data === true; } catch (x) { }
+  try { const { data, error } = await sb.rpc('my_account'); if (!error) res = !!(data && data.user_id); else if (/PGRST202|42883/.test(error.code || '')) { res = false; needsDb = true; } } catch (x) { }
   if (res === null) { if (!adminSure && ls.get('adminok') === uid) admin = true; return; }
   adminSure = true; admin = res; if (res) ls.set('adminok', uid); else ls.del('adminok');
 }
@@ -77,6 +101,7 @@ function initSupabase() {
   else if (ok && window.supabase && window.supabase.createClient) {
     try {
       sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
+      if (window.TCAccount) window.TCAccount.init(sb, { onAccount: () => renderAcct() });
       // Never call other Supabase APIs synchronously inside this callback (it can deadlock): defer.
       sb.auth.onAuthStateChange((ev, s) => { setTimeout(() => handleAuth(s), 0); });
       setTimeout(() => { if (!authKnown) handleAuth(null, true); }, 4000);
@@ -102,25 +127,15 @@ function renderAcct() {
   if (shareMode) { a.innerHTML = `<span>${tripStatus ? esc(tripStatus()) : 'Shared trip guide'}</span>`; return; }
   const local = '<span>Your data is saved on this device only.</span>';
   if (!sb) { a.innerHTML = assumed ? '<span>Offline · showing the data saved on this device.</span>' : local; return; }
-  if (uid) a.innerHTML = `<span>${adminKnown && !admin ? '○ This account has no access to this app' : tripStatus ? esc(tripStatus()) : '● Signed in'} · ${esc(email)}</span><button class="btn sm" id="acctOut">Sign out</button>`;
+  if (uid) a.innerHTML = `<span>${needsDb ? '○ The database needs the 3.0 update (db/3.0-accounts.sql)' : adminKnown && !admin ? '○ This account could not be loaded' : tripStatus ? esc(tripStatus()) : '● Signed in'} · ${esc(email)}</span><span class="linkrow"><button class="btn sm" id="acctMe">Account</button><button class="btn sm" id="acctOut">Sign out</button></span>`;
   else if (assumed) a.innerHTML = '<span>Offline · changes stay on this device until the connection is back.</span>';
   else a.innerHTML = local + '<button class="btn sm" id="acctIn">Sign in</button>';
-  const i = $('acctIn'), o = $('acctOut');
+  const i = $('acctIn'), o = $('acctOut'), m = $('acctMe');
   if (i) i.onclick = openAuth;
+  if (m) m.onclick = () => window.TCAccount && window.TCAccount.open('account');
   if (o) o.onclick = async () => { if (!confirm('Sign out? Private data saved on this device will be removed.')) return; try { await sb.auth.signOut(); } catch (e) { } };
 }
-function openAuth() { if (!sb) { toast('Sync is not set up'); return; } $('authErr').textContent = ''; $('auth').hidden = false; $('authEmail').focus(); }
-$('authCancel').onclick = () => $('auth').hidden = true;
-$('auth').addEventListener('click', e => { if (e.target === $('auth')) $('auth').hidden = true; });
-$('authForm').onsubmit = async e => {
-  e.preventDefault(); const btn = $('authGo'); btn.disabled = true; $('authErr').textContent = '';
-  try {
-    const { error } = await sb.auth.signInWithPassword({ email: $('authEmail').value.trim(), password: $('authPass').value });
-    if (error) $('authErr').textContent = 'Sign-in failed: check email and password.';
-    else { $('authPass').value = ''; $('auth').hidden = true; }
-  } catch (err) { $('authErr').textContent = 'Sign-in failed: are you offline?'; }
-  btn.disabled = false;
-};
+function openAuth() { if (!sb || !window.TCAccount) { toast('The site is not connected to its database yet (config.js)'); return; } window.TCAccount.open('signin'); }
 
 // ---------- start ----------
 const BACK = '<a href="./">‹ All trips</a>';
@@ -131,63 +146,35 @@ initSupabase();
 
 async function boot() {
   const p = new URLSearchParams(location.search), q = p.get('trip'), comp = p.get('p');
-  if (comp) return openCompanion(comp, q);
+  if (comp) { showApp(''); $('tabs').innerHTML = ''; $('view').innerHTML = `<div class="info"><h3>Personal links have been replaced</h3><p>Trip guides are now shared between accounts. Sign in, or create an account, and ask the person who sent you this link for a new one.</p><p><button class="btn primary" id="needLogin">Sign in or create an account</button></p></div>`; $('needLogin').onclick = openAuth; renderAcct(); return; }
   if (p.has('new')) return wizard();
   if (!q) return home();
   return openDbTrip(q);
 }
+// What I may do with a trip: mine, or shared with me to edit or to view, with or without its bookings.
+async function accessOf(id, owner) {
+  if (!owner || owner === uid) return { role: 'owner', bookings: true };
+  const acc = { role: 'view', bookings: false, by: '', share: '' };
+  try {
+    const [a, b, l] = await Promise.all([sb.rpc('trip_access', { p_trip: id }), sb.rpc('can_see_bookings', { p_trip: id }), sb.rpc('shared_with_me')]);
+    if (a.data === 'edit') acc.role = 'edit'; acc.bookings = b.data === true;
+    const row = (Array.isArray(l.data) ? l.data : []).find(x => x.trip_id === id); if (row) { acc.by = row.owner_name || ''; acc.share = row.id; }
+    if (Array.isArray(l.data)) ls.set('tc-shared', l.data);
+  } catch (e) { }
+  return acc;
+}
 async function openDbTrip(id) {
   if (!/^[a-z0-9][a-z0-9-]{2,49}$/.test(id)) throw new Error('Trip not found.');
   const cached = ls.get('tripdata:' + id);
-  if (cached && cached.id === id) return start(cached, null);
+  if (cached && cached.id === id) return start(cached, null, ls.get('triprole:' + id) || { role: 'owner', bookings: true });
   showApp(BACK); $('view').innerHTML = '<div class="empty">Loading…</div>'; renderAcct();
   await adminReady;
   if (!admin) { $('view').innerHTML = `<div class="info"><h3>Private trip</h3><p>Sign in to open this trip.</p><p><button class="btn primary" id="needLogin">Sign in</button></p></div>`; $('needLogin').onclick = openAuth; return; }
-  const { data, error } = await sb.from('trips').select('data').eq('id', id).maybeSingle();
+  const { data, error } = await sb.from('trips').select('data, owner').eq('id', id).maybeSingle();
   if (error || !data) throw new Error('Trip not found, or this account has no access to it.');
-  ls.set('tripdata:' + id, data.data); start(data.data, null);
+  const acc = await accessOf(id, data.owner);
+  ls.set('triprole:' + id, acc); ls.set('tripdata:' + id, data.data); start(data.data, null, acc);
 }
-async function openCompanion(token, tripId) {
-  shareMode = true; showApp(''); $('tabs').innerHTML = ''; renderAcct();
-  if (!/^[A-Za-z0-9]{4,20}$/.test(token)) throw new Error('This link is not valid. Check that you copied all of it.');
-  if (tripId && !/^[a-z0-9][a-z0-9-]{2,49}$/.test(tripId)) throw new Error('Trip not found.');
-  if (!sb) throw new Error('The guides need the database connection.');
-  const key = 'comp:' + token, saved = ls.get(key) || {};
-  const call = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(/locked/.test(error.message || '') ? 'locked' : /not found/.test(error.message || '') ? 'gone' : /not on this trip/.test(error.message || '') ? 'off' : 'net'); return data; };
-  const remember = (pass, name, extra) => ls.set(key, Object.assign({}, ls.get(key) || {}, { pass, name }, extra || {}));
-  const list = (pass, d) => {
-    remember(pass, d.name, { trips: d.trips }); setSuite('companion', { token, name: d.name }); document.title = 'Trip guides';
-    $('crumb').innerHTML = `<b class="brand">Trip guides</b><span class="when">for ${esc(d.name || 'you')}</span>`;
-    $('view').innerHTML = (d.trips || []).length ? `<div class="ov">${d.trips.map(t => `<a class="ovc" href="?p=${encodeURIComponent(token)}&trip=${encodeURIComponent(t.id)}"><span class="arrow">›</span><div class="d">${esc(t.dates || '')}</div><h2>${esc(t.title || t.id)}</h2></a>`).join('')}</div>` : '<div class="empty">No trip is shared with you at the moment.</div>';
-    renderAcct();
-  };
-  const trip = (pass, name, d) => { ls.set(key + ':' + tripId, d); setSuite('companion', { token, name }); start(d.trip, { token, pass, name: name || '', days: d.days, priv: d.private || {} }); };
-  const go = async pass => {
-    if (!tripId) { const d = await call('companion_open', { p_token: token, p_pass: pass }); if (!d) return false; list(pass, d); return true; }
-    const d = await call('companion_trip', { p_token: token, p_pass: pass, p_trip: tripId }); if (!d) return false;
-    if (!d.trip) throw new Error('off');
-    remember(pass, d.name); trip(pass, d.name, d); return true;
-  };
-  const offline = () => { if (!tripId) { if (saved.trips) { list(saved.pass, { name: saved.name, trips: saved.trips }); return true; } return false; } const d = ls.get(key + ':' + tripId); if (d && d.trip) { trip(saved.pass, saved.name, d); return true; } return false; };
-  if (saved.pass) {
-    if (!online()) { if (offline()) return; }
-    else {
-      // Access ended (removed from the trip, password changed, link deleted or locked): drop the copy kept on this device.
-      const forget = all => { try { Object.keys(localStorage).filter(k => all ? k === key || k.startsWith(key + ':') : k === key + ':' + tripId).forEach(k => localStorage.removeItem(k)); } catch (e) { } };
-      try { if (await go(saved.pass)) return; forget(true); }
-      catch (x) { if (x.message === 'net' && offline()) return; if (x.message === 'off') { forget(false); throw new Error('This trip is no longer shared with you.'); } if (x.message !== 'net') forget(true); }
-    }
-  }
-  $('crumb').innerHTML = '<b class="brand">Trip guides</b>';
-  $('view').innerHTML = `<form class="info" id="shForm"><h3>Your trip guides</h3><p>Enter the password you were sent with your link.</p><label class="fld">Password<input id="shPass" type="password" autocomplete="off" required></label><p class="err" id="shErr" role="alert"></p><button class="btn primary" type="submit" id="shGo">Open</button></form>`;
-  $('shForm').onsubmit = async ev => {
-    ev.preventDefault(); const pass = $('shPass').value; $('shErr').textContent = ''; $('shGo').disabled = true;
-    try { if (await go(pass)) return; $('shErr').textContent = 'Wrong password.'; }
-    catch (x) { $('shErr').textContent = x.message === 'locked' ? 'Too many wrong passwords: this link is locked. Ask for a new password.' : x.message === 'gone' ? 'This link has no guides. Ask the person who sent it.' : x.message === 'off' ? 'This trip is no longer shared with you.' : 'Could not reach the server. Are you offline?'; }
-    $('shGo').disabled = false;
-  };
-}
-// Admin: bring in a trip from a backup file (also how Roma moved from the repository into the database).
 async function importTrip(file, done) {
   try {
     const o = JSON.parse(await file.text());
@@ -196,7 +183,7 @@ async function importTrip(file, done) {
     if (ex.data) { toast('This trip is already here. Delete it first to import it again.'); return; }
     if (!confirm('Import the trip "' + (o.trip.title || id) + '" with ' + o.trip.catalog.length + ' places?')) return;
     const r = await sb.from('trips').insert({ id, data: Object.assign({}, o.trip, { db: true }) });
-    if (r.error) { toast(/42P01|PGRST205/.test(r.error.code || '') ? 'The database is not up to date: run setup.sql again' : 'Import failed (' + (r.error.code || 'error') + ')'); return; }
+    if (r.error) { toast(/42P01|PGRST205/.test(r.error.code || '') ? 'The database is not up to date: see WEBAPP.md' : 'Import failed (' + (r.error.code || 'error') + ')'); return; }
     // The plan and the bookings from the file are used only where the database has none: nothing already there is replaced.
     for (const [table, col, val] of [['trip_plans', 'days', o.days], ['trip_private', 'data', o.private]]) {
       if (!val || typeof val !== 'object') continue;
@@ -214,16 +201,18 @@ async function home() {
   let manage = false;
   const draw = () => {
     if (!admin && (adminKnown || !ls.get('lastuid'))) {
-      $('view').innerHTML = adminKnown || !sb ? `<div class="info"><h3>Private section</h3><p>Trip guides are private. If you were sent a personal link, open that link instead.</p>${sb && !uid ? '<p><button class="btn primary" id="needLogin">Admin sign-in</button></p>' : ''}</div>` : '<div class="empty">Loading…</div>';
+      $('view').innerHTML = adminKnown || !sb ? `<div class="info"><h3>Private section</h3><p>${needsDb ? 'The database needs the 3.0 update: run db/3.0-accounts.sql in Supabase.' : 'Trip guides belong to an account. Sign in, or create one, to plan a trip or to open one shared with you.'}</p>${sb && !uid ? '<p><button class="btn primary" id="needLogin">Sign in or create an account</button></p>' : ''}</div>` : '<div class="empty">Loading…</div>';
       if ($('needLogin')) $('needLogin').onclick = openAuth; renderAcct(); return;
     }
-    const mine = (ls.get('triplist') || []).map(t => Object.assign({}, t, { db: true, arch: t.archived === true || t.archived === 'true' }));
-    const all = mine, live = all.filter(t => !t.arch), arch = all.filter(t => t.arch);
+    const me = uid || ls.get('lastuid'), every = (ls.get('triplist') || []).map(t => Object.assign({}, t, { db: true, arch: t.archived === true || t.archived === 'true' }));
+    const all = every.filter(t => !t.owner || t.owner === me), live = all.filter(t => !t.arch), arch = all.filter(t => t.arch);
+    const names = Object.fromEntries((ls.get('tc-shared') || []).filter(x => x.trip_id).map(x => [x.trip_id, x])), shared = every.filter(t => t.owner && t.owner !== me && !t.arch);
     const cardT = t => `<div class="tripcard"><a class="ovc" href="?trip=${encodeURIComponent(t.id)}"><span class="arrow">›</span><div class="d">${esc(t.dates || '')}</div><h2>${esc(t.title || t.id)}</h2></a>${manage ? `<div class="linkrow"><button class="btn sm" data-arch="${esc(t.id)}">${t.arch ? 'Restore' : 'Archive'}</button><button class="btn sm" data-del="${esc(t.id)}">Delete</button></div>` : ''}</div>`;
-    $('view').innerHTML = `<div class="ov">${live.map(cardT).join('')}</div>${!live.length ? '<div class="empty">No trips yet.</div>' : ''}
+    $('view').innerHTML = `<div class="ov">${live.map(cardT).join('')}</div>${!live.length ? '<div class="empty">No trips yet. A trip is a guide of its own: places, a plan for each day, bookings and a checklist. Press New trip to make your first one.</div>' : ''}
       <p class="linkrow" style="margin-top:16px"><button class="btn primary" id="newTrip">+ New trip</button><button class="btn" id="impTrip">Import a trip from a file</button><input type="file" id="impFile" accept=".json,application/json" hidden>${all.length ? `<button class="btn" id="manage">${manage ? 'Done' : 'Archive or delete'}</button>` : ''}</p>
-      ${arch.length ? `<details class="dnote"${manage ? ' open' : ''}><summary>Archived (${arch.length})</summary><div class="ov" style="margin-top:8px">${arch.map(cardT).join('')}</div></details>` : ''}`;
-    $('newTrip').onclick = () => { if (!sb) toast('Creating trips needs sync to be set up (config.js)'); else if (!uid) openAuth(); else location.href = '?new=1'; };
+      ${arch.length ? `<details class="dnote"${manage ? ' open' : ''}><summary>Archived (${arch.length})</summary><div class="ov" style="margin-top:8px">${arch.map(cardT).join('')}</div></details>` : ''}
+      ${shared.length ? `<h2 class="subhead">Shared with you</h2><div class="ov">${shared.map(t => `<a class="ovc" href="?trip=${encodeURIComponent(t.id)}"><span class="arrow">›</span><div class="d">${esc(t.dates || '')}</div><h2>${esc(t.title || t.id)}</h2><p class="n">${names[t.id] ? 'from ' + esc(names[t.id].owner_name) + (names[t.id].can_edit ? ' · you can edit' : ' · to view') : 'shared with you'}</p></a>`).join('')}</div>` : ''}`;
+    $('newTrip').onclick = () => { if (!sb) toast('The site is not connected to its database yet (config.js)'); else if (!uid) openAuth(); else location.href = '?new=1'; };
     if ($('manage')) $('manage').onclick = () => { manage = !manage; draw(); };
     $('impTrip').onclick = () => $('impFile').click();
     $('impFile').onchange = ev => { if (ev.target.files[0]) importTrip(ev.target.files[0], refresh); };
@@ -245,7 +234,7 @@ async function home() {
       try {
         const { error } = await sb.from('trips').delete().eq('id', t.id);
         const chk = await sb.from('trips').select('id').eq('id', t.id).maybeSingle();
-        if (error || chk.data) { toast('Only the admin can delete a trip'); return; }
+        if (error || chk.data) { toast('Only the owner can delete a trip'); return; }
         ['tripdata:', 'tripplan:', 'trippriv:'].forEach(k => ls.del(k + t.id)); toast('Trip deleted'); refresh();
       } catch (x) { toast('You need a connection'); }
     });
@@ -253,8 +242,9 @@ async function home() {
   };
   async function refresh() {
     try {
-      const { data, error } = await sb.from('trips').select('id, title:data->>title, dates:data->>dates, archived:data->>archived').order('created_at', { ascending: false });
+      const { data, error } = await sb.from('trips').select('id, owner, title:data->>title, dates:data->>dates, archived:data->>archived').order('created_at', { ascending: false });
       if (!error && data) ls.set('triplist', data);
+      const l = await sb.rpc('shared_with_me'); if (!l.error && Array.isArray(l.data)) ls.set('tc-shared', l.data);
     } catch (e) { }
     draw();
   }
@@ -275,10 +265,17 @@ const rules = lang => `Rules:
 - "sunset": true only for viewpoints that are at their best at sunset. "indoor": true if it is under cover (useful in rain).
 - Write every text in ${lang}. If you are unsure of an opening time or a price, write "to be checked".`;
 const wikiOf = lang => /ital/i.test(lang) ? 'it' : 'en';
+function promptDates(days) {
+  const full = d => { const x = pDate(d.date); return WDL[x.getDay()] + ' ' + x.getDate() + ' ' + MON[x.getMonth()] + ' ' + x.getFullYear(); };
+  const a = pDate(days[0].date), z = pDate(days[days.length - 1].date);
+  if (days.length > 10) return 'from ' + full(days[0]) + ' to ' + full(days[days.length - 1]) + ' (' + days.length + ' days)';
+  if (a.getFullYear() !== z.getFullYear()) return days.map(full).join(', ');
+  return days.map(d => { const x = pDate(d.date); return WDL[x.getDay()] + ' ' + x.getDate() + ' ' + MON[x.getMonth()]; }).join(', ') + ' ' + a.getFullYear();
+}
 function promptCatalog(f, days) {
   const n = Math.max(12, Math.min(28, 10 + 4 * days.length));
   return `You are an expert travel guide. Prepare the catalogue of places for a trip to ${f.city}.
-Dates: ${days.map(d => WDL[pDate(d.date).getDay()] + ' ' + pDate(d.date).getDate() + ' ' + MON[pDate(d.date).getMonth()]).join(', ')} ${pDate(days[0].date).getFullYear()}.
+Dates: ${promptDates(days)}.
 Staying in: ${f.stay || 'the centre'}.
 Travellers and interests: ${f.who || 'adults, general interests'}.${f.road ? '\nTrip type: a road trip by car, sleeping in different places along the way.' : ''}
 
@@ -351,14 +348,15 @@ Rules:
 - Write in ${T.lang || 'English'}. If you are not sure of something, write "to be checked" rather than guessing.`;
 }
 // Travel checklist: the standard steps before a trip. Each trip keeps its own copy with what is done.
-const CHECK_DEFAULT = ['Book annual leave', 'Flight', 'High level itinerary', 'Visa requirements', 'Hotels', 'Detailed itinerary', 'Local transportation (book where needed)', 'Offline maps with hotels', 'Travel insurance', 'Covid requirements'];
+// Each standard step has a usual deadline, in days before the first day; a step of your own can have one too.
+const CHECK_DEFAULT = [['Book annual leave', 60], ['Flight', 14], ['High level itinerary', 30], ['Visa requirements', 45], ['Hotels', 30], ['Detailed itinerary', 10], ['Local transportation (book where needed)', 14], ['Offline maps with hotels', 2], ['Travel insurance', 14], ['Covid requirements', 14]];
 function saneChecklist(a) {
-  if (!Array.isArray(a)) return CHECK_DEFAULT.map((t, i) => ({ id: 'c' + (i + 1), text: t, done: false }));
+  if (!Array.isArray(a)) return CHECK_DEFAULT.map(([t, due], i) => ({ id: 'c' + (i + 1), text: t, done: false, due }));
   const ids = new Set();
   return a.slice(0, 40).map((x, i) => {
     const text = str(x && x.text, 120).trim(); if (!text) return null;
     let id = /^[a-z0-9]{1,12}$/.test(String(x && x.id || '')) ? String(x.id) : 'c' + (i + 1); while (ids.has(id)) id = 'c' + Math.random().toString(36).slice(2, 8); ids.add(id);
-    return { id, text, done: x.done === true };
+    return { id, text, done: x.done === true, due: typeof x.due === 'number' && isFinite(x.due) ? Math.min(365, Math.max(0, Math.round(x.due))) : null };
   }).filter(Boolean);
 }
 // ---------- export: one document with the whole guide ----------
@@ -467,7 +465,7 @@ function buildDays(startIso, n, arrivePm, leaveAm) {
   const s = pDate(startIso), days = [];
   for (let i = 0; i < n; i++) {
     const d = addDays(s, i);
-    days.push({ k: 'd' + (i + 1), date: iso(d), label: WD[d.getDay()] + ' ' + d.getDate(), title: '', note: '', rain: '', slots: n > 1 && i === 0 && arrivePm ? ['pm'] : n > 1 && i === n - 1 && leaveAm ? ['am'] : ['am', 'pm'] });
+    days.push({ k: 'd' + (i + 1), date: iso(d), label: dayLabelOf(d, spansMonths(s, n)), title: '', note: '', rain: '', slots: n > 1 && i === 0 && arrivePm ? ['pm'] : n > 1 && i === n - 1 && leaveAm ? ['am'] : ['am', 'pm'] });
   }
   return days;
 }
@@ -489,7 +487,8 @@ async function wizard() {
   <div class="info"><h3>1 · The trip</h3>
     <label class="fld">Name of the trip<input id="wName" maxlength="40" placeholder="Lisbon"></label>
     <label class="fld">City or area to visit<input id="wCity" maxlength="60" placeholder="Lisbon, Portugal"></label>
-    <div class="two"><label class="fld">First day<input type="date" id="wStart"></label><label class="fld">Number of days<input type="number" id="wDays" min="1" max="14" value="4" inputmode="numeric"></label></div>
+    <div class="two"><label class="fld">First day<input type="date" id="wStart"></label><label class="fld">Number of days<input type="number" id="wDays" min="1" max="45" value="4" inputmode="numeric"></label></div>
+    <p class="hint">Up to 45 days. One answer from the assistant holds about 28 places: for a longer trip, add the rest afterwards with Catalogue → More places with AI.</p>
     <p class="hint" id="wMonth"></p>
     <label class="chk"><input type="checkbox" id="wArr" checked> I arrive in the afternoon of the first day</label>
     <label class="chk"><input type="checkbox" id="wDep" checked> I leave around midday on the last day</label>
@@ -500,24 +499,40 @@ async function wizard() {
     <p class="err" id="wErr1" role="alert"></p>
     <button class="btn primary" id="wMake">Next</button>
   </div>
-  <div class="info" id="wStep2" hidden><h3>2 · The catalogue of places</h3><div id="wAi"></div></div>`;
+  <div class="info" id="wStep2" hidden><h3>2 · The catalogue of places</h3><div id="wAi"></div>
+    <details id="wNoAi"><summary>No assistant? Start empty and add places by hand</summary>
+      <p>The trip starts with its days and no places. You add each place yourself in the Catalogue, by tapping where it is on a map.</p>
+      <p class="hint">Tap the map roughly where you will stay. Zoom in as far as you like; the neighbourhood is enough.</p><div id="wMap" class="lmap pick"></div>
+      <p class="err" id="wE2" role="alert"></p><button class="btn" type="button" id="wEmpty">Create an empty trip</button>
+    </details></div>`;
   // Arriving from the route planner: name, city, length and month are passed in the address.
   const pre = new URLSearchParams(location.search), pd = Math.round(num(pre.get('days'), 0)), pm = Math.round(num(pre.get('month'), -1));
   if (pre.get('name')) $('wName').value = pre.get('name').slice(0, 40);
   if (pre.get('city')) $('wCity').value = pre.get('city').slice(0, 60);
-  if (pd >= 1) $('wDays').value = Math.min(14, pd);
+  if (pd >= 1) $('wDays').value = Math.min(MAXDAYS, pd);
+  if (pDate(pre.get('start'))) $('wStart').value = pre.get('start');
+  const preDest = /^[A-Z0-9]{3}$/.test(pre.get('dest') || '') ? pre.get('dest') : '';
   if (pm >= 0 && pm <= 11) $('wMonth').textContent = 'Month chosen in the planner: ' + MON[pm] + '.';
-  let form = null, days = null;
+  let form = null, days = null, emptyAt = null, emptyMap = null;
   $('wMake').onclick = () => {
     const f = { name: $('wName').value.trim(), city: $('wCity').value.trim(), start: $('wStart').value, n: Math.round(num($('wDays').value, 0)), stay: $('wStay').value.trim(), who: $('wWho').value.trim(), road: $('wRoad').checked, lang: $('wLang').value === 'Italian' ? 'Italian' : 'English' };
     if (!f.city) f.city = f.name;
-    $('wErr1').textContent = !f.name ? 'Give the trip a name.' : !pDate(f.start) ? 'Choose the first day.' : !(f.n >= 1 && f.n <= 14) ? 'The number of days goes from 1 to 14.' : '';
+    $('wErr1').textContent = !f.name ? 'Give the trip a name.' : !pDate(f.start) ? 'Choose the first day.' : !(f.n >= 1 && f.n <= MAXDAYS) ? 'The number of days goes from 1 to ' + MAXDAYS + '.' : '';
     if ($('wErr1').textContent) return;
     form = f; days = buildDays(f.start, f.n, $('wArr').checked, $('wDep').checked);
     $('wAi').innerHTML = aiBox('w', promptCatalog(f, days), 'Create the trip'); $('wStep2').hidden = false;
     $('wC').onclick = () => copyText($('wP').value, $('wP'));
     $('wX').onclick = () => { location.href = './'; };
     $('wG').onclick = create;
+    $('wEmpty').onclick = createEmpty; emptyAt = null; if (emptyMap) { try { emptyMap.remove(); } catch (e) { } emptyMap = null; }
+    $('wNoAi').ontoggle = () => {
+      if (!$('wNoAi').open || emptyMap || !window.L) return;
+      try {
+        const L = window.L; let mk = null; emptyMap = L.map($('wMap')).setView([30, 10], 2);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 17, crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(emptyMap);
+        emptyMap.on('click', e => { emptyAt = [+e.latlng.lat.toFixed(4), +(((e.latlng.lng + 540) % 360) - 180).toFixed(4)]; if (mk) mk.setLatLng(e.latlng); else mk = L.marker(e.latlng).addTo(emptyMap); $('wE2').textContent = ''; });
+      } catch (e) { }
+    };
     $('wStep2').scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   async function create() {
@@ -531,7 +546,7 @@ async function wizard() {
       const blat = num(o.base && o.base.lat, NaN), blon = num(o.base && o.base.lon, NaN);
       const base = Math.abs(blat) <= 90 && Math.abs(blon) <= 180 && !(blat === 0 && blon === 0) ? [+blat.toFixed(4), +blon.toFixed(4)] : [out[0].lat, out[0].lon];
       const stays = [];
-      if (form.road) (Array.isArray(o.stays) ? o.stays : []).slice(0, 14).forEach(x => {
+      if (form.road) (Array.isArray(o.stays) ? o.stays : []).slice(0, MAXDAYS).forEach(x => {
         const la = num(x && x.lat, NaN), lo = num(x && x.lon, NaN), nm = str(x && x.name, 60).trim();
         if (nm && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0)) stays.push({ id: 's' + (stays.length + 1), name: nm, lat: +la.toFixed(5), lon: +lo.toFixed(5), n: Math.max(1, Math.round(num(x.nights, 1))) });
       });
@@ -542,25 +557,42 @@ async function wizard() {
         id, db: true, title: form.name, city: form.city, lang: form.lang, wikiLang: wikiOf(form.lang), dates: fmtRange(s, addDays(s, form.n - 1)), base,
         sunset: /^\d{1,2}:\d{2}$/.test(String(o.sunset || '')) ? o.sunset : '', cap: { am: 3.5, pm: 3.5 }, pace: { detour: 1.25, minPerKm: 13 },
         days, categories, catalog: out, guide: {}, transport: str(o.transport, 3000), strings: {},
-        mode: form.road ? 'road' : 'city', stays: stays.map(x => ({ id: x.id, name: x.name, lat: x.lat, lon: x.lon }))
+        mode: form.road ? 'road' : 'city', stays: stays.map(x => ({ id: x.id, name: x.name, lat: x.lat, lon: x.lon })),
+        tz: TL.zoneGuess(form.city, base[1]), dest: preDest
       };
       partial = !!o.partial;
       if (partial) toast('The answer was cut off: recovered ' + out.length + ' places');
       else if (dropped) toast(dropped + ' places skipped: no coordinates');
     } catch (e) { err.textContent = e.message; return; }
+    store(T, btn, err, partial);
+  }
+  // A trip with no places yet, for people who do not use an assistant: the places are added by hand in the Catalogue.
+  function createEmpty() {
+    const err = $('wE2'); err.textContent = '';
+    if (!emptyAt) { err.textContent = 'Tap the map roughly where you will stay, so the trip knows where it is.'; return; }
+    const s = pDate(form.start), id = ((slug(form.name).slice(0, 24) || 'trip') + '-' + Math.random().toString(36).slice(2, 6)).replace(/^-+/, 'v');
+    days.forEach(d => { delete d.stay; });
+    store({ id, db: true, title: form.name, city: form.city, lang: form.lang, wikiLang: wikiOf(form.lang), dates: fmtRange(s, addDays(s, form.n - 1)), base: emptyAt,
+      sunset: '', cap: { am: 3.5, pm: 3.5 }, pace: { detour: 1.25, minPerKm: 13 }, days, categories: { sights: 'Sights', food: 'Food and drink', outdoors: 'Outdoors', other: 'Other' }, catalog: [], guide: {}, transport: '', strings: {},
+      mode: form.road ? 'road' : 'city', stays: [], tz: TL.zoneGuess(form.city, emptyAt[1]), dest: preDest }, $('wEmpty'), err, false);
+  }
+  async function store(T, btn, err, partial) {
     btn.disabled = true;
     try {
-      const { error } = await sb.from('trips').insert({ id: T.id, data: T });
-      if (error) { err.textContent = error.code === '42501' ? 'This account cannot create trips: only the admin can.' : error.code === '42P01' || error.code === 'PGRST205' ? 'The database is not up to date: run setup.sql again in Supabase.' : 'Could not create the trip (' + (error.code || 'error') + ').'; btn.disabled = false; return; }
+      let { error } = await sb.from('trips').insert({ id: T.id, data: T });
+      if (error && error.code === '23505') { T.id = T.id.replace(/-[a-z0-9]{4}$/, '') + '-' + Math.random().toString(36).slice(2, 6); ({ error } = await sb.from('trips').insert({ id: T.id, data: T })); }
+      if (error) { err.textContent = error.code === '23505' ? 'That did not work this time. Press Create the trip again.' : error.code === '42501' ? 'This account cannot create trips. Sign out and in again.' : error.code === '42P01' || error.code === 'PGRST205' ? 'The database is not up to date: see "Updating" in WEBAPP.md.' : 'Could not create the trip (' + (error.code || 'error') + ').'; btn.disabled = false; return; }
       ls.set('tripdata:' + T.id, T); setTimeout(() => { location.href = '?trip=' + encodeURIComponent(T.id); }, partial ? 1500 : 0);   // leave the notice readable
     } catch (e) { err.textContent = 'Could not create the trip: are you offline?'; btn.disabled = false; }
   }
 }
 
 // ---------- one trip ----------
-function start(T, SH) {
+function start(T, SH, ACC) {
+  ACC = ACC && ACC.role ? ACC : { role: 'owner', bookings: true };   // SH (the old personal links) is always empty now
   let CAT, BY, DAYS, CAP, PACE, G, PH, SUN, S, FILTERS, BASE, SECTIONS, ROAD, MOVE;
-  const ACC = '#B33A2A';   // one colour for every day: the Guides red
+  const RED = '#B33A2A';   // the Guides red, for anything that does not belong to a day
+  const colOf = k => { const i = DAYS.findIndex(x => x.k === k); return i < 0 ? RED : dayColor(DAYS[i], i); };
   let plan, priv = SH ? (SH.priv || {}) : ((ls.get('lastuid') && ls.get('trippriv:' + T.id)) || {});
   function derive() {
     const ids = new Set(); T.catalog = (Array.isArray(T.catalog) ? T.catalog : []).map(sanePlace).filter(c => c && !ids.has(c.id) && ids.add(c.id));
@@ -573,7 +605,7 @@ function start(T, SH) {
     S = Object.assign({ base: 'where you stay', fromBase: 'from where you stay', walkWith: 'on foot', kid: 'kids ♥', longLeg: 'long stretch', nap: '', amFull: 'Move a stop to the afternoon or to another day.', pmFull: 'Fine if it runs into the evening; otherwise move a stop.' }, T.strings);
     FILTERS = Object.assign({ all: 'All', top: 'Only ★★★★★', free: 'Free', sunset: 'Sunset ☼' }, T.categories, { indoor: 'Indoors (rain)' });
     SECTIONS = T.transport ? [{ id: 'mov', label: T.transportLabel || 'Getting around', html: `<div class="info">${mdBlock(T.transport)}</div><p class="asof">Text written by an AI assistant: check times and prices before you travel.</p>` }] : [];
-    DAYS.forEach(d => document.documentElement.style.setProperty('--d' + d.k, 'var(--accent)'));
+    DAYS.forEach((d, i) => document.documentElement.style.setProperty('--d' + d.k, dayColor(d, i)));
     applyPriv(); document.title = T.title || 'Trip';
   }
   function applyPriv() { const s0 = (T.stays || [])[0]; BASE = priv && Array.isArray(priv.base) && priv.base.length === 2 ? priv.base : s0 ? [s0.lat, s0.lon] : T.base; }
@@ -583,11 +615,12 @@ function start(T, SH) {
 
   // header
   $('app').hidden = false;
-  const crumb = () => { $('crumb').innerHTML = `${SH ? `<a href="?p=${encodeURIComponent(SH.token)}">‹ All trips</a>` : BACK}<b class="brand">${esc(T.title || '')}</b><span class="when">${esc(T.dates || '')}${SH ? ' · shared with ' + esc(SH.name || 'you') : ''}</span>`; };
+  const crumb = () => { $('crumb').innerHTML = `${SH ? `<a href="?p=${encodeURIComponent(SH.token)}">‹ All trips</a>` : BACK}<b class="brand">${esc(T.title || '')}</b><span class="when">${esc(T.dates || '')}${ACC.role !== 'owner' ? ' · from ' + esc(ACC.by || 'someone') + (ACC.role === 'edit' ? ', you can edit' : ', to view') : ''}</span>`; };
   crumb();
 
   // ---------- state ----------
-  let view = 'itin', curDay = null, filter = 'all', mapDay = 'all', lmap = null, people = null, suggest = randomPass();
+  const today0 = DAYS.find(d => d.date === TL.todayIso());   // during the trip the guide opens on today
+  let view = 'itin', curDay = today0 ? today0.k : null, filter = 'all', mapDay = 'all', lmap = null, people = null, suggest = randomPass();
   const compMsg = {};
   const open = new Set(), gopen = new Set(), sharePass = {};
   const dayLabel = k => { const d = DAYS.find(x => x.k === k); return d ? d.label : k; };
@@ -611,7 +644,7 @@ function start(T, SH) {
   function dayIssues(d) {
     const out = [];
     const suns = (plan.days[d.k].pm || []).filter(id => BY[id].sunset);
-    if (suns.length > 1) out.push(`Two sunset stops in the same afternoon (${suns.map(id => BY[id].name).join(' and ')}): the sun sets only once${SUN ? ', at about ' + SUN : ''}. Keep one for sunset and do the other earlier.`);
+    if (suns.length > 1) out.push(`Two sunset stops in the same afternoon (${suns.map(id => BY[id].name).join(' and ')}): the sun sets only once${sunOf(d) ? ', at about ' + sunOf(d) : ''}. Keep one for sunset and do the other earlier.`);
     d.slots.forEach(s => { const h = hours(plan.days[d.k][s]); if (h > CAP[s] + 0.5) out.push(`${s === 'am' ? 'Morning' : 'Afternoon'} is full: ${fmtH(h)} of about ${fmtH(CAP[s])}. ${s === 'pm' ? S.pmFull : S.amFull}`); });
     dayIds(d).forEach(id => { if ((BY[id].closed || []).includes(d.k)) out.push(`${BY[id].name} is closed on ${d.label}.`); });
     return out;
@@ -621,7 +654,7 @@ function start(T, SH) {
   function whereIs(id) { for (const d of DAYS) for (const s of d.slots) { const i = plan.days[d.k][s].indexOf(id); if (i >= 0) return { day: d.k, slot: s, i }; } return null; }
   const planCount = () => DAYS.reduce((a, d) => a + dayIds(d).length, 0);
   const ll = c => c.lat + ',' + c.lon;
-  const gmDir = c => `https://www.google.com/maps/dir/?api=1&destination=${ll(c)}&travelmode=walking`;
+  const gmDir = c => `https://www.google.com/maps/dir/?api=1&destination=${ll(c)}&travelmode=${ROAD ? 'driving' : 'walking'}`;
   const gmPin = c => `https://www.google.com/maps/search/?api=1&query=${ll(c)}`;
   const wl = () => encodeURIComponent(T.wikiLang || 'it');
   const wikiUrl = c => c.wiki ? `https://${wl()}.wikipedia.org/wiki/${encodeURIComponent(c.wiki)}` : `https://${wl()}.wikipedia.org/w/index.php?search=${encodeURIComponent(c.name + ' ' + (T.city || ''))}`;
@@ -646,20 +679,20 @@ function start(T, SH) {
     });
     return p;
   }
-  const sunTag = () => `sunset ☼${SUN ? ' ~' + esc(SUN) : ''}`;
-  const canEdit = () => SH ? true : !!(admin || assumed);     // places: the admin and travel companions
-  const canPriv = () => SH ? true : !!(uid ? member : assumed);        // see bookings
-  const canBook = () => !SH && canPriv();                             // change bookings
+  const sunTag = d => { const t = d ? sunOf(d) : ''; return `sunset ☼${t ? ' ~' + esc(t) : ''}`; };
+  const canEdit = () => ACC.role !== 'view' && !!(admin || assumed);                                   // the plan and the places: the owner, and people given "edit"
+  const canPriv = () => ACC.role === 'owner' ? !!(uid ? member : assumed) : !!ACC.bookings;             // see bookings
+  const canBook = () => ACC.role === 'owner' && canPriv();                                              // change bookings: the owner only
 
   // ---------- render ----------
   const tabsEl = $('tabs'), viewEl = $('view');
   function tabList() {
     const t = [['itin', `Itinerary <span class="cnt">${planCount()}</span>`], ['map', 'Map'], ['guide', 'Guide'], ['cat', 'Catalogue']];
-    if (SH || sb || assumed) t.push(['book', 'Bookings']);
-    if (Array.isArray(T.checklist) || (!SH && (admin || assumed))) t.push(['check', 'Checklist']);
-    if (Object.keys(sanePractical(T.practical)).length || (!SH && (admin || assumed))) t.push(['info', 'Good to know']);
+    if ((sb || assumed) && (ACC.role === 'owner' || ACC.bookings)) t.push(['book', 'Bookings']);
+    if (Array.isArray(T.checklist) || canTrip()) { const s0 = DAYS[0] && DAYS[0].date, late = saneChecklist(T.checklist).filter(x => !x.done && x.due != null && TL.diffDays(TL.todayIso(), TL.dueDate(s0, x.due)) < 0).length; t.push(['check', 'Checklist' + (late ? ` <span class="cnt late">${late} late</span>` : '')]); }
+    if (Object.keys(sanePractical(T.practical)).length || canTrip()) t.push(['info', 'Good to know']);
     SECTIONS.forEach(s => t.push([s.id, esc(s.label)]));
-    if (!SH && (admin || assumed)) t.push(['set', 'Trip ⚙']);
+    if (canTrip()) t.push(['set', 'Trip ⚙']);
     return t;
   }
   function render() {
@@ -668,16 +701,27 @@ function start(T, SH) {
     tabsEl.innerHTML = tl.map(([v, label]) => `<button class="tab" role="tab" aria-selected="${view === v}" data-v="${esc(v)}">${label}</button>`).join('');
     tabsEl.querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; if (view === 'itin') curDay = null; render(); window.scrollTo({ top: 0 }); });
     const sec = SECTIONS.find(s => s.id === view);
-    viewEl.innerHTML = sec ? sec.html : view === 'cat' ? renderCat() : view === 'map' ? renderMap() : view === 'guide' ? renderGuide() : view === 'book' ? renderBook() : view === 'check' ? renderCheck() : view === 'info' ? renderInfo() : view === 'set' ? renderSettings() : (curDay && DAYS.find(d => d.k === curDay) ? renderDay(DAYS.find(d => d.k === curDay)) : renderOverview());
+    viewEl.innerHTML = sec ? sec.html : view === 'cat' ? renderCat() : view === 'map' ? renderMap() : view === 'guide' ? renderGuide() : view === 'book' ? renderBook() : view === 'check' ? renderCheck() : view === 'info' ? renderInfo() : view === 'set' ? renderSettings() : (curDay && DAYS.find(d => d.k === curDay) ? renderDay(DAYS.find(d => d.k === curDay)) : arrange ? renderArrange() : renderOverview());
+    const bb = $('bbar');
+    if (bb) {
+      const prim = ['itin', 'map', 'cat', tl.some(x => x[0] === 'book') ? 'book' : 'guide'], NAME = { itin: 'Itinerary', map: 'Map', cat: 'Catalogue', book: 'Bookings', guide: 'Guide' }, rest = tl.filter(x => !prim.includes(x[0]));
+      bb.hidden = false; document.body.classList.add('has-bbar');
+      bb.innerHTML = prim.map(v => `<button type="button" data-v="${v}" aria-current="${view === v ? 'page' : 'false'}">${icon(v)}<span>${NAME[v]}</span></button>`).join('') + (rest.length ? `<button type="button" data-more="1" aria-current="${rest.some(x => x[0] === view) ? 'page' : 'false'}">${icon('more')}<span>More</span></button>` : '');
+      bb.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
+      const mb = bb.querySelector('[data-more]');
+      if (mb) mb.onclick = () => { $('sheetTitle').textContent = 'More'; grid.innerHTML = rest.map(([v, label]) => `<button data-v="${esc(v)}" style="--c:var(--line)">${label}</button>`).join(''); grid.querySelectorAll('button').forEach(b => b.onclick = () => { sheet.hidden = true; go(b.dataset.v); }); sheet.hidden = false; };
+    }
     bind(); mountMap(); renderAcct();
   }
   function renderOverview() {
     if (!CAT.length) return '<div class="empty">The catalogue is empty. Add places from the Catalogue tab.</div>';
-    return (planCount() === 0 ? '<p><button class="btn primary" id="useDraft">Suggest an itinerary</button> <span class="hint">A first draft that you can then change.</span></p>' : '') + `<div class="ov">` + DAYS.map(d => {
-      const ids = dayIds(d), { tot } = dayLegs(d), h = hours(ids), iss = dayIssues(d).length, pm = plan.days[d.k].pm || [], st = stayOf(d.stay);
-      return `<button class="ovc" data-day="${esc(d.k)}" style="--c:var(--d${esc(d.k)})"><span class="arrow">›</span><div class="d">${esc(d.label)}</div>${d.title ? `<h2>${esc(d.title)}</h2>` : ''}
-      <p class="stops">${ids.length ? ids.map(id => `${BY[id].sunset && pm.includes(id) ? '<span style="color:var(--warn)">☼</span> ' : ''}${esc(BY[id].name)}`).join(' · ') : '<span style="color:var(--muted)">Free day: choose the stops from the Catalogue</span>'}</p>
-      <div class="stats"><span><b>${ids.length}</b> stops</span><span><b>${fmtH(h)}</b> of visits</span><span><b>${tot > 0 ? fmtKm(tot) : '—'}</b> ${MOVE}</span>${st ? `<span>🏠 ${esc(st.name)}</span>` : ''}${iss ? `<span style="color:var(--warn)">⚠ ${iss}</span>` : ''}</div></button>`;
+    const tk = TL.todayIso(), n = planCount();
+    const guest = ACC.role !== 'owner' ? `<p class="hint">Shared with you by ${esc(ACC.by || 'someone')}: ${ACC.role === 'edit' ? 'you can change the plan and the places' : 'to view'}${ACC.bookings ? ', and you see the bookings' : ''}. ${ACC.share ? '<button class="linkbtn" id="leaveTrip">Leave this trip</button>' : ''}</p>` : '';
+    return wrapUp() + guest + `<p class="linkrow">${!canEdit() ? '' : n === 0 ? '<button class="btn primary" id="useDraft">Suggest an itinerary</button><span class="hint">A first draft that you can then change.</span>' : n > 1 ? '<button class="btn sm" id="arrOn">Arrange the days</button><button class="btn sm" id="evenOut">Even out the days</button>' : ''}</p><div class="ov">` + DAYS.map((d, i) => {
+      const ids = dayIds(d), { tot } = dayLegs(d), h = hours(ids), iss = dayIssues(d).length, pm = plan.days[d.k].pm || [], st = stayOf(d.stay), dn = ids.filter(id => done[id] === 'done').length;
+      return `<button class="ovc pass${d.date === tk ? ' today' : ''}" data-day="${esc(d.k)}" style="--c:var(--d${esc(d.k)})"><span class="stub"><b>${i + 1}</b><i>${esc(d.label)}</i></span><span class="body">${d.date === tk ? '<span class="tag now">Today</span>' : ''}<h2${d.title ? '' : ' class="quiet"'}>${esc(d.title || 'Day ' + (i + 1))}</h2>
+      <p class="stops">${ids.length ? ids.map(id => `${BY[id].sunset && pm.includes(id) ? '<span style="color:var(--warn)">☼</span> ' : ''}<span${done[id] === 'done' ? ' class="dn"' : ''}>${esc(BY[id].name)}</span>`).join(' · ') : '<span style="color:var(--muted)">Free day: choose the stops from the Catalogue</span>'}</p>
+      <div class="stats"><span><b>${ids.length}</b> ${ids.length === 1 ? 'stop' : 'stops'}</span><span><b>${fmtH(h)}</b> of visits</span><span><b>${tot > 0 ? fmtKm(tot) : '—'}</b> ${MOVE}</span>${dn ? `<span><b>${dn}</b> done</span>` : ''}${st ? `<span>🏠 ${esc(st.name)}</span>` : ''}${iss ? `<span style="color:var(--warn)">⚠ ${iss}</span>` : ''}</div></span></button>`;
     }).join('') + `</div>`;
   }
   const starsHtml = n => `<span class="stars" title="${n} out of 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5 - n)}</span></span>`;
@@ -685,54 +729,64 @@ function start(T, SH) {
     const id = c.id, w = whereIs(id), d = w && DAYS.find(x => x.k === w.day), closed = c.closed || [];
     const closedHere = opts.day && closed.includes(opts.day);
     const [sd, ss] = (c.suggest || '').split('/');
-    const isOpen = open.has(id);
+    const isOpen = open.has(id), st = opts.day ? (done[id] || '') : '';
     const cc = opts.day ? `var(--d${esc(opts.day)})` : (w ? `var(--d${esc(w.day)})` : 'var(--line)');
-    const sunset = c.sunset && opts.slot === 'pm';
-    return `<div class="card ${w && !opts.day ? 'placed' : ''} ${sunset ? 'sunset' : ''}" data-id="${esc(id)}" style="--c:${cc}">
-      <h3>${esc(c.name)} ${starsHtml(c.stars)}</h3>
+    const sunset = c.sunset && opts.slot === 'pm', sunDay = opts.day ? DAYS.find(x => x.k === opts.day) : d;
+    return `<div class="card ${w && !opts.day ? 'placed' : ''} ${sunset ? 'sunset' : ''} ${st ? 'is-' + st : ''}" data-id="${esc(id)}" style="--c:${cc}">
+      <h3>${opts.day && canEdit() ? '<span class="grip" aria-hidden="true" title="Drag to move">⋮⋮</span>' : ''}${esc(c.name)} ${starsHtml(c.stars)}</h3>
       <div class="actions">${opts.day
-        ? `<div style="display:flex;gap:4px"><button class="btn sm" data-act="up" title="Move up">↑</button><button class="btn sm" data-act="down" title="Move down">↓</button><button class="btn sm" data-act="move">Move</button><button class="btn sm" data-act="rm" title="Remove">✕</button></div>`
-        : (w ? `<button class="btn sm" data-act="move">${esc(d.label)} ${slotName(w.slot)} ›</button>` : `<button class="btn sm primary" data-act="add">+ Add</button>`)}</div>
-      <div class="meta"><span>${esc(c.area)}</span><span>${fmtH(c.hours)}</span>${c.visit ? `<span class="tag ${c.indoor ? 'in' : ''}">${esc(c.visit)}</span>` : ''}<span class="price">${esc(c.price)}</span>${c.kid === 2 ? `<span class="tag kid">${esc(S.kid)}</span>` : ''}${c.sunset ? `<span class="tag sun">${sunTag()}</span>` : ''}${closedHere ? '<span class="tag closed">closed on this day</span>' : ''}${!opts.day && closed.length ? `<span class="tag">closed: ${esc(closed.map(dayLabel).join(', '))}</span>` : ''}</div>
+        ? `<div class="acts2"><button class="btn sm tick" data-act="done" aria-pressed="${st === 'done'}" title="${st === 'done' ? 'Not done after all' : 'Mark as done'}">✓</button>${canEdit() ? '<button class="btn sm" data-act="up" title="Move up">↑</button><button class="btn sm" data-act="down" title="Move down">↓</button><button class="btn sm" data-act="move">Move</button><button class="btn sm" data-act="rm" title="Remove">✕</button>' : ''}</div>`
+        : (w ? `<button class="btn sm" data-act="move" ${canEdit() ? '' : 'disabled'}>${esc(d.label)} ${slotName(w.slot)} ›</button>` : canEdit() ? `<button class="btn sm primary" data-act="add">+ Add</button>` : '')}</div>
+      <div class="meta">${opts.time ? `<span class="when">${esc(opts.time)}</span>` : ''}${opts.dist != null ? `<span class="near">${fmtKm(opts.dist)} from you</span>` : ''}<span>${esc(c.area)}</span><span>${fmtH(c.hours)}</span>${c.visit ? `<span class="tag ${c.indoor ? 'in' : ''}">${esc(c.visit)}</span>` : ''}<span class="price">${esc(c.price)}</span>${c.kid === 2 ? `<span class="tag kid">${esc(S.kid)}</span>` : ''}${c.sunset ? `<span class="tag sun">${sunTag(sunDay)}</span>` : ''}${closedHere ? '<span class="tag closed">closed on this day</span>' : ''}${!opts.day && closed.length ? `<span class="tag">closed: ${esc(closed.map(dayLabel).join(', '))}</span>` : ''}${st === 'skip' ? '<span class="tag">skipped</span>' : ''}</div>
       <p class="why">${esc(c.tip)}${sd && !w ? ` <span class="sugg" style="--c:var(--d${esc(sd)})">Suggested: <b>${esc(dayLabel(sd))} ${slotName(ss)}</b></span>` : ''}</p>
-      ${isOpen ? `<div class="desc"><p>${esc(c.desc)}</p><p style="color:var(--muted)">${esc(c.times)}</p><div class="links"><button data-act="guide">Read the guide${G[id] ? ' (' + esc(G[id].lettura) + ')' : ''} →</button><a href="${photoUrl(c)}" target="_blank" rel="noopener">Photos ↗</a><a href="${wikiUrl(c)}" target="_blank" rel="noopener">Wikipedia ↗</a><a href="${gmPin(c)}" target="_blank" rel="noopener">Google Maps ↗</a>${canEdit() ? '<button data-act="edit">Edit ✎</button>' : ''}</div></div>` : ''}
+      ${isOpen ? `<div class="desc"><p>${esc(c.desc)}</p><p style="color:var(--muted)">${esc(c.times)}</p><div class="links"><button data-act="guide">Read the guide${G[id] ? ' (' + esc(G[id].lettura) + ')' : ''} →</button><a href="${photoUrl(c)}" target="_blank" rel="noopener">Photos ↗</a><a href="${wikiUrl(c)}" target="_blank" rel="noopener">Wikipedia ↗</a><a href="${gmPin(c)}" target="_blank" rel="noopener">Google Maps ↗</a>${opts.day ? `<button data-act="skip">${st === 'skip' ? 'Not skipped after all' : 'Skip this stop'}</button>` : ''}${canEdit() ? '<button data-act="edit">Edit ✎</button>' : ''}</div></div>` : ''}
       <button class="more" data-act="more">${isOpen ? 'Less ▴' : 'More ▾'}</button>
     </div>`;
   }
   function renderCat() {
-    const items = CAT.filter(c => filter === 'all' || (filter === 'indoor' ? c.indoor : filter === 'top' ? c.stars === 5 : filter === 'free' ? c.free : filter === 'sunset' ? c.sunset : c.cat === filter)).slice().sort((a, b) => b.stars - a.stars);
+    const near = nearOn && me, dist = c => km(me, [c.lat, c.lon]);
+    const items = CAT.filter(c => filter === 'all' || (filter === 'indoor' ? c.indoor : filter === 'top' ? c.stars === 5 : filter === 'free' ? c.free : filter === 'sunset' ? c.sunset : c.cat === filter)).slice().sort((a, b) => near ? dist(a) - dist(b) : b.stars - a.stars);
     return `<div class="filters">${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" aria-pressed="${filter === k}" data-f="${esc(k)}">${esc(v)}</button>`).join('')}</div>
-     ${canEdit() ? '<p><button class="btn sm" id="addPlace">+ Add a place</button> <button class="btn sm" id="morePlaces">More places with AI</button></p>' : ''}
-     <div class="list">${items.map(c => card(c, {})).join('') || '<div class="empty">No places match this filter.</div>'}</div>`;
+     <p class="linkrow"><button class="btn sm${near ? ' primary' : ''}" id="nearBtn" aria-pressed="${!!near}">${near ? 'Nearest to you first ✓' : 'Near me now'}</button>${canEdit() ? '<button class="btn sm" id="addPlace">+ Add a place</button><button class="btn sm" id="morePlaces">More places with AI</button>' : ''}</p>
+     <div class="list">${items.map(c => card(c, near ? { dist: dist(c) } : {})).join('') || '<div class="empty">No places match this filter.</div>'}</div>`;
   }
   function renderDay(d) {
     const all = dayIds(d), maps = routeUrl(d), { legs, tot, back } = dayLegs(d), st0 = startStay(d), st1 = stayOf(d.stay);
+    const tt = dayTimes(d), sun = sunOf(d), dn = all.filter(id => done[id] === 'done').length, books = dayBookings(d), timed = books.filter(b => TL.minutesOf(b.start) != null);
     let html = `<div class="daypick">${DAYS.map(x => `<button class="tab" data-pick="${esc(x.k)}" aria-selected="${x.k === d.k}" style="--c:var(--d${esc(x.k)})"><span class="dot"></span>${esc(x.label)}</button>`).join('')}</div>`;
-    html += `<div class="dayhead"><p><b style="color:var(--d${esc(d.k)})">${esc(d.title || d.label)}</b></p></div>`;
+    html += `<div class="dayhead"><p><b class="dtitle" style="color:var(--d${esc(d.k)})">${esc(d.title || d.label)}</b>${d.title ? ` <span class="hint">${esc(d.label)}</span>` : ''}</p>${canTrip() ? '<button class="btn sm" id="dayEdit">Edit day ✎</button>' : ''}</div>`;
+    if (d.date === TL.todayIso()) html += nowCard(d, tt);
     if (st1) html += `<p class="stayline">${st0 && st0.id !== st1.id ? '🚗 ' + esc(st0.name) + ' → ' + esc(st1.name) : '🏠 ' + esc(st1.name)}</p>`;
     if (d.note || d.rain) html += `<details class="dnote"><summary>Notes for the day${d.rain ? ' and rain plan' : ''}</summary>${d.note ? `<p>${esc(d.note)}</p>` : ''}${d.rain ? `<p>☔ <b>If it rains:</b> ${esc(d.rain)}</p>` : ''}</details>`;
-    if (all.length || back > 0) html += `<div class="dmap"><div id="daymap" class="lmap day"></div></div><div class="dstats"><span><b>${fmtKm(tot)}</b> ${MOVE} in all · <b>${fmtMin(tot)}</b> ${ROAD ? 'driving' : esc(S.walkWith)}</span><span><b>${fmtH(hours(all))}</b> of visits</span><a class="btn sm" href="${maps}" target="_blank" rel="noopener">Route in Google Maps ↗</a></div>`;
+    if (all.length || back > 0) html += `<div class="dmap"><div id="daymap" class="lmap day"></div></div><div class="dstats"><span><b>${fmtKm(tot)}</b> ${MOVE} in all · <b>${fmtMin(tot)}</b> ${ROAD ? 'driving' : esc(S.walkWith)}</span><span><b>${fmtH(hours(all))}</b> of visits</span>${dn ? `<span><b>${dn}</b> of ${all.length} done</span>` : ''}${sun ? `<span>☼ sunset <b>${esc(sun)}</b></span>` : ''}</div>
+      <p class="linkrow"><a class="btn sm" href="${maps}" target="_blank" rel="noopener">Route in Google Maps ↗</a>${all.length > 2 && canEdit() ? '<button class="btn sm" id="dayOpt">Shortest order</button>' : ''}</p>`;
     dayIssues(d).forEach(w => { html += `<div class="warnbox">⚠ ${esc(w)}</div>`; });
-    let li = 0;
+    books.filter(b => TL.minutesOf(b.start) == null).forEach(b => { html += bookLine(b); });
+    let li = 0, bi = 0;
+    const due = m => { let h = ''; while (bi < timed.length && TL.minutesOf(timed[bi].start) <= m) h += bookLine(timed[bi++]); return h; };
     d.slots.forEach(s => {
       const ids = plan.days[d.k][s], h = hours(ids);
-      html += `<div class="slot"><h2>${s === 'am' ? 'Morning' : 'Afternoon and evening'}</h2><span class="budget ${h > CAP[s] ? 'over' : ''}">${fmtH(h)} of ~${fmtH(CAP[s])}</span></div>`;
-      if (ids.length) { html += `<div class="list" data-slot="${s}">`; ids.forEach(id => { const dkm = legs[li++]; html += `<div class="leg ${!ROAD && dkm > 2 ? 'far' : ''}">${li === 1 ? esc(st0 ? 'from ' + st0.name : S.fromBase) : ''} ${fmtKm(dkm)} · ${fmtMin(dkm)} ${MOVE}${!ROAD && dkm > 2 ? ' · ' + esc(S.longLeg) : ''}</div>` + card(BY[id], { day: d.k, slot: s }); }); html += `</div>`; }
-      else html += `<div class="empty">Nothing yet. <button class="linkbtn" data-goto="cat">Choose from the Catalogue</button></div>`;
+      html += `<div class="slot"><h2>${s === 'am' ? 'Morning' : 'Afternoon and evening'}</h2><span class="budget ${h > CAP[s] ? 'over' : ''}">${fmtH(h)} of ~${fmtH(CAP[s])}</span></div><div class="list" data-day="${esc(d.k)}" data-slot="${s}">`;
+      ids.forEach(id => { const dkm = legs[li++], t = tt[id]; html += due(t.arrive) + `<div class="leg ${!ROAD && dkm > 2 ? 'far' : ''}">${li === 1 ? esc(st0 ? 'from ' + st0.name : S.fromBase) : ''} ${fmtKm(dkm)} · ${fmtMin(dkm)} ${MOVE}${!ROAD && dkm > 2 ? ' · ' + esc(S.longLeg) : ''}</div>` + card(BY[id], { day: d.k, slot: s, time: TL.hhmm(t.arrive) + '–' + TL.hhmm(t.leave) }); });
+      if (!ids.length) html += `<div class="empty">Nothing yet.${canEdit() ? ' <button class="linkbtn" data-goto="cat">Choose from the Catalogue</button>' : ''}</div>`;
+      html += `</div>`;
       if (s === 'am' && d.slots.length > 1 && S.nap) html += `<p class="nap">${esc(S.nap)}</p>`;
     });
-    if (st1 && back > 0) html += `<div class="leg">to ${esc(st1.name)}: ${fmtKm(back)} · ${fmtMin(back)} ${MOVE}</div>`;
+    html += due(Infinity);
+    const lastId = all[all.length - 1], endAt = lastId ? tt[lastId].leave + back * PACE.minPerKm : null;
+    if (st1 && back > 0) html += `<div class="leg">to ${esc(st1.name)}: ${fmtKm(back)} · ${fmtMin(back)} ${MOVE}${endAt != null ? ' · there about ' + TL.hhmm(endAt) : ''}</div>`;
+    else if (lastId) html += `<p class="hint endday">The last stop ends about ${TL.hhmm(tt[lastId].leave)}. Times assume a start at ${TL.hhmm(tt.start)}${d.slots.length > 1 ? ' and an hour for lunch' : ''}.</p>`;
     return html;
   }
   // ---------- guide ----------
   function gstop(id, n, col) {
     const c = BY[id], g = G[id], isOpen = gopen.has(id);
-    const facts = [c.times, c.price, c.visit].filter(Boolean).map(esc).join(' · ') + (c.sunset ? ' · <span style="color:var(--warn)">sunset ☼</span>' : '') + (c.kid === 2 ? ` · <span style="color:var(--accent)">${esc(S.kid)}</span>` : '');
+    const facts = [c.times, c.price, c.visit].filter(Boolean).map(esc).join(' · ') + (c.sunset ? ' · <span style="color:var(--warn)">' + sunTag(whereIs(id) && DAYS.find(x => x.k === whereIs(id).day)) + '</span>' : '') + (c.kid === 2 ? ` · <span style="color:var(--accent)">${esc(S.kid)}</span>` : '');
     let body = '';
     if (isOpen) {
       body = `<div class="gbody"><p class="facts">${facts}</p><p>${esc(c.desc)}</p>` + (g && Array.isArray(g.sezioni) ? g.sezioni.map(s => `<h4>${esc(s.t)}</h4>${(s.p || []).map(p => `<p>${gpar(p)}</p>`).join('')}`).join('') : `<p style="color:var(--muted)">No long read for this place yet.${canEdit() && !SH ? ' You can add one from the Trip tab.' : ''}</p>`) +
         (Array.isArray(PH[id]) ? `<h4>📷 Photo tips</h4>${PH[id].map(p => `<p>${esc(p)}</p>`).join('')}` : '') +
-        `<div class="links"><a href="${gmDir(c)}" target="_blank" rel="noopener">Walking directions ↗</a><a href="${wikiUrl(c)}" target="_blank" rel="noopener">Wikipedia ↗</a><a href="${photoUrl(c)}" target="_blank" rel="noopener">Photos ↗</a></div></div>`;
+        `<div class="links"><a href="${gmDir(c)}" target="_blank" rel="noopener">${ROAD ? 'Driving' : 'Walking'} directions ↗</a><a href="${wikiUrl(c)}" target="_blank" rel="noopener">Wikipedia ↗</a><a href="${photoUrl(c)}" target="_blank" rel="noopener">Photos ↗</a></div></div>`;
     }
     const w = whereIs(id), sun = c.sunset && w && w.slot === 'pm';
     return `<article class="gstop ${sun ? 'sunset' : ''}" style="--c:${col}" data-id="${esc(id)}"><button class="acc" aria-expanded="${isOpen}"><span class="n ${n ? '' : 'alt'}">${n || '·'}</span><span><h3>${esc(c.name)} ${starsHtml(c.stars)}</h3><div class="m">${esc(c.area)} · ${fmtH(c.hours)}</div></span><span class="rd">${isOpen ? 'Close ▴' : (g ? 'Read · ' + esc(g.lettura) : 'Open ▾')}</span></button>${body}</article>`;
@@ -756,8 +810,8 @@ function start(T, SH) {
   const pin = (label, color, cls) => window.L.divIcon({ className: '', html: `<span class="pin ${cls || ''}" style="background:${esc(color)}">${esc(label)}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
   function baseMap(el, opts, homes) {
     const L = window.L, m = L.map(el, Object.assign({ zoomControl: true, attributionControl: true }, opts));
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(m);
-    (homes && homes.length ? homes : [[BASE, S.base]]).forEach(([at, label]) => L.marker(at, { icon: pin('★', '#101D30', 'home'), zIndexOffset: 500 }).addTo(m).bindTooltip(label));
+    m._tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(m);
+    (homes && homes.length ? homes : [[BASE, S.base]]).forEach(([at, label]) => L.marker(at, { icon: pin('★', '#101D30', 'home'), zIndexOffset: 500 }).addTo(m).bindTooltip(esc(label)));
     return m;
   }
   function mountMap() {
@@ -769,8 +823,9 @@ function start(T, SH) {
         const d = DAYS.find(x => x.k === curDay), ids = dayIds(d), pts = ids.map(id => [BY[id].lat, BY[id].lon]), pm = plan.days[d.k].pm || [];
         const a = dayStart(d), z = dayEnd(d), s0 = startStay(d), s1 = stayOf(d.stay), line = [a, ...pts].concat(z ? [z] : []);
         lmap = baseMap(dm, { scrollWheelZoom: false }, s1 ? [[a, s0.name]].concat(s0.id !== s1.id ? [[z, s1.name]] : []) : null);
-        L.polyline(line, { color: ACC, weight: 3, dashArray: '5 7', opacity: .85 }).addTo(lmap);
-        ids.forEach((id, i) => { const c = BY[id]; L.marker([c.lat, c.lon], { icon: pin(i + 1, c.sunset && pm.includes(id) ? '#e0a233' : ACC) }).addTo(lmap).bindTooltip(c.name); });
+        if (lmap._tiles) lmap._tiles.once('load', () => { if (!online()) return; const seen = ls.get('tripmaps:' + T.id) || {}; if (!seen[d.k]) { seen[d.k] = 1; ls.set('tripmaps:' + T.id, seen); } });
+        L.polyline(line, { color: colOf(d.k), weight: 3, dashArray: '5 7', opacity: .9 }).addTo(lmap);
+        ids.forEach((id, i) => { const c = BY[id]; L.marker([c.lat, c.lon], { icon: pin(i + 1, c.sunset && pm.includes(id) ? '#e0a233' : colOf(d.k), done[id] ? 'done' : '') }).addTo(lmap).bindTooltip(esc(c.name)); });
         lmap.fitBounds(L.latLngBounds(line).pad(0.18), { maxZoom: 16 });
       } else {
         const homes = (T.stays || []).map(s => [[s.lat, s.lon], s.name]);
@@ -779,8 +834,8 @@ function start(T, SH) {
         CAT.forEach(c => { const w = whereIs(c.id); if (w && (mapDay === 'all' || w.day === mapDay)) return; L.marker([c.lat, c.lon], { icon: pin('', '#fff', 'dim') }).addTo(lmap).on('click', () => pinPopup(c)); });
         DAYS.filter(d => mapDay === 'all' || d.k === mapDay).forEach(d => {
           const ids = dayIds(d), pts = ids.map(id => [BY[id].lat, BY[id].lon]);
-          if (pts.length > 1) L.polyline(pts, { color: ACC, weight: 2.5, dashArray: '4 6', opacity: .8 }).addTo(lmap);
-          ids.forEach((id, i) => { const c = BY[id]; planned.push([c.lat, c.lon]); L.marker([c.lat, c.lon], { icon: pin(i + 1, ACC), zIndexOffset: 200 }).addTo(lmap).bindTooltip(d.label + ' · ' + c.name).on('click', () => pinPopup(c)); });
+          if (pts.length > 1) L.polyline(pts, { color: colOf(d.k), weight: 2.5, dashArray: '4 6', opacity: .85 }).addTo(lmap);
+          ids.forEach((id, i) => { const c = BY[id]; planned.push([c.lat, c.lon]); L.marker([c.lat, c.lon], { icon: pin(i + 1, colOf(d.k)), zIndexOffset: 200 }).addTo(lmap).bindTooltip(esc(d.label + ' · ' + c.name)).on('click', () => pinPopup(c)); });
         });
         const near = CAT.filter(c => ROAD || km(BASE, [c.lat, c.lon]) < 8).map(c => [c.lat, c.lon]);
         lmap.fitBounds(L.latLngBounds([BASE, ...(planned.length ? planned : near)]).pad(0.12), { maxZoom: 16 });
@@ -792,13 +847,13 @@ function start(T, SH) {
   function pinPopup(c) {
     const w = whereIs(c.id), box = document.createElement('div'); box.className = 'pop';
     box.innerHTML = `<b>${esc(c.name)}</b><br><span>${w ? esc(dayLabel(w.day)) + ' ' + slotName(w.slot) : 'not in the plan'}</span><p>${esc(c.tip)}</p>`;
-    const b = document.createElement('button'); b.className = 'btn sm primary'; b.textContent = w ? 'Move' : '+ Add'; b.onclick = () => openSheet(c.id); box.appendChild(b);
+    if (canEdit()) { const b = document.createElement('button'); b.className = 'btn sm primary'; b.textContent = w ? 'Move' : '+ Add'; b.onclick = () => openSheet(c.id); box.appendChild(b); }
     window.L.popup({ offset: [0, -8] }).setLatLng([c.lat, c.lon]).setContent(box).openOn(lmap);
   }
   // ---------- bookings ----------
   const BT = { volo: '✈ Flight', treno: '🚆 Train', bus: '🚌 Bus', alloggio: '🏠 Stay', auto: '🚗 Car', ristorante: '🍽 Restaurant', biglietto: '🎟 Ticket', altro: '📌 Other' };
   function renderBook() {
-    if (!canPriv()) return `<div class="info"><h3>Private section</h3><p>Bookings, travel times and where you stay are visible only to the people on this trip.</p>${uid ? '<p style="color:var(--muted)">This account has no access to this trip.</p>' : sb ? '<p><button class="btn primary" id="lockLogin">Sign in</button></p>' : ''}</div>`;
+    if (!canPriv()) return `<div class="info"><h3>Private section</h3><p>${ACC.role !== 'owner' ? 'The bookings of this trip are not shared with you.' : 'Bookings, travel times and where you stay are visible only to you and to the people you share them with.'}</p>${ACC.role !== 'owner' || uid ? '' : sb ? '<p><button class="btn primary" id="lockLogin">Sign in</button></p>' : ''}</div>`;
     const edit = canBook();
     const B = (Array.isArray(priv.bookings) ? priv.bookings : []).slice().sort((a, b) => ((a.date || '9999') + (a.start || '')).localeCompare((b.date || '9999') + (b.start || '')));
     let html = `<p class="sub">Flights, trains, where you stay and anything with a time or a code. Visible only to the people on this trip.</p>${edit ? '<p><button class="btn primary" id="addBook">+ Add booking</button></p>' : ''}`, last = null;
@@ -806,29 +861,46 @@ function start(T, SH) {
     html += '<div class="trip">';
     B.forEach(b => {
       if (b.date !== last) { last = b.date; html += `<h3 class="bdate">${esc(longDate(b.date))}</h3>`; }
-      html += `<div class="tleg" style="--c:var(--accent)"><div class="tt">${esc(b.start || '')}<span>${esc(b.end || '')}</span></div><div><h3>${esc((BT[b.type] || BT.altro).split(' ')[0])} ${esc(b.title || (BT[b.type] || BT.altro).split(' ')[1])}</h3>${b.from || b.to ? `<p>${esc(b.from || '')}${b.to ? ' → ' + esc(b.to) : ''}</p>` : ''}${b.ref ? `<p>Code <span class="ref">${esc(b.ref)}</span></p>` : ''}${b.notes ? `<p class="m">${esc(b.notes)}</p>` : ''}${edit ? `<p><button class="linkbtn" data-book="${esc(b.id)}">Edit ✎</button></p>` : ''}</div></div>`;
+      html += `<div class="tleg" style="--c:var(--accent)"><div class="tt">${esc(b.start || '')}<span>${esc(b.end || '')}</span></div><div><h3>${esc(bookName(b))}</h3>${b.from || b.to ? `<p>${esc(b.from || '')}${b.to ? ' → ' + esc(b.to) : ''}</p>` : ''}${b.ref ? `<p>Code <span class="ref">${esc(b.ref)}</span></p>` : ''}${b.notes ? `<p class="m">${esc(b.notes)}</p>` : ''}${bookShortcuts(b)}${edit ? `<p><button class="linkbtn" data-book="${esc(b.id)}">Edit ✎</button></p>` : ''}</div></div>`;
     });
-    html += '</div>';
+    html += '</div>' + emergencyHtml();
     if (priv.notes || edit) html += `<div class="info"><h3>Notes</h3>${priv.notes ? mdBlock(priv.notes) : '<p style="color:var(--muted)">Free notes: transfers, door codes, things to remember.</p>'}${edit ? '<p><button class="btn sm" id="editNotes">Edit notes</button></p>' : ''}</div>`;
     return html;
   }
   function bookForm(b) {
     const v = b || { id: 'b' + Date.now().toString(36), type: 'volo', date: DAYS[0] && DAYS[0].date || '' }, f = (k) => esc(v[k] || '');
+    let files = Array.isArray(v.files) ? v.files.slice() : [];
+    const fileList = () => files.length ? files.map(x => `<p class="frow2">📎 ${esc(x.name)} <button class="linkbtn" type="button" data-fopen="${esc(x.path)}">Open</button> <button class="linkbtn" type="button" data-frm="${esc(x.path)}">Remove</button></p>`).join('') : '<p class="hint">Nothing attached.</p>';
+    const store = () => { const cur = (priv.bookings || []).find(x => x.id === v.id); if (cur) { cur.files = files.slice(); save('priv'); } };
     modal(`<h3>${b ? 'Edit booking' : 'New booking'}</h3>
       <div class="two"><label class="fld">Type<select id="bType">${Object.entries(BT).map(([k, l]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="fld">Date<input type="date" id="bDate" value="${f('date')}"></label></div>
       <label class="fld">Title<input id="bTitle" maxlength="80" value="${f('title')}" placeholder="Airline and number, name of the hotel…"></label>
       <div class="two"><label class="fld">Start time<input type="time" id="bStart" value="${f('start')}"></label><label class="fld">End time<input type="time" id="bEnd" value="${f('end')}"></label></div>
       <label class="fld">From / address<input id="bFrom" maxlength="120" value="${f('from')}"></label>
       <label class="fld">To<input id="bTo" maxlength="120" value="${f('to')}"></label>
-      <label class="fld">Booking code<input id="bRef" maxlength="40" value="${f('ref')}" autocapitalize="characters"></label>
+      <div class="two"><label class="fld">Booking code<input id="bRef" maxlength="40" value="${f('ref')}" autocapitalize="characters"></label><label class="fld">Phone<input id="bPhone" type="tel" maxlength="30" value="${f('phone')}"></label></div>
+      <label class="fld">Link (check-in page, e-ticket, menu)<input id="bUrl" type="url" maxlength="300" value="${f('url')}" placeholder="https://"></label>
       <label class="fld">Notes<textarea class="ta" id="bNotes" rows="3" maxlength="800">${f('notes')}</textarea></label>
+      <div class="fld">Tickets and documents${b ? `<div id="bFiles">${fileList()}</div><input type="file" id="bFile" accept="application/pdf,image/*" hidden><button class="btn sm" type="button" id="bAttach">Attach a PDF or a picture</button><p class="hint">Up to 8 MB each. Kept privately in your account and, once opened, on this device for use offline. People you share the trip with can open them only if you include the bookings.</p>` : '<p class="hint">Save the booking first, then open it again to attach its tickets.</p>'}</div>
+      <p class="err" id="bErr" role="alert"></p>
       <div class="row">${b ? '<button class="btn" type="button" id="bDel">Delete</button>' : ''}<button class="btn" type="button" id="bX">Cancel</button><button class="btn primary" type="button" id="bOk">Save</button></div>`, () => {
+      const bindFiles = () => {
+        $('bFiles').querySelectorAll('[data-fopen]').forEach(x => x.onclick = () => openFile(x.dataset.fopen));
+        $('bFiles').querySelectorAll('[data-frm]').forEach(x => x.onclick = async () => { if (!confirm('Remove this file from the booking?')) return; const gone = files.filter(y => y.path === x.dataset.frm); files = files.filter(y => y.path !== x.dataset.frm); await dropFiles(gone); store(); if ($('bFiles')) { $('bFiles').innerHTML = fileList(); bindFiles(); } });
+      };
+      if (b) {
+        bindFiles(); $('bAttach').onclick = () => $('bFile').click();
+        $('bFile').onchange = async ev => { const file = ev.target.files[0]; ev.target.value = ''; if (!file) return; $('bAttach').disabled = true; const box = { id: v.id, files }; const ok = await attach(box, file); if ($('bAttach')) $('bAttach').disabled = false; if (!ok) return; files = box.files; store(); toast('Attached'); if ($('bFiles')) { $('bFiles').innerHTML = fileList(); bindFiles(); } };
+      }
       $('bX').onclick = closeModal;
       $('bOk').onclick = () => {
-        const n = { id: v.id, type: $('bType').value, date: $('bDate').value, title: $('bTitle').value.trim(), start: $('bStart').value, end: $('bEnd').value, from: $('bFrom').value.trim(), to: $('bTo').value.trim(), ref: $('bRef').value.trim(), notes: $('bNotes').value.trim() };
+        const url = $('bUrl').value.trim();
+        if (url && !httpUrl(url)) { $('bErr').textContent = 'The link must start with https://'; return; }
+        const n = { id: v.id, type: $('bType').value, date: $('bDate').value, title: $('bTitle').value.trim(), start: $('bStart').value, end: $('bEnd').value, from: $('bFrom').value.trim(), to: $('bTo').value.trim(), ref: $('bRef').value.trim(), phone: $('bPhone').value.trim(), url, notes: $('bNotes').value.trim() };
+        if (files.length) n.files = files;
         const list = Array.isArray(priv.bookings) ? priv.bookings.filter(x => x.id !== v.id) : []; list.push(n); priv.bookings = list; closeModal(); save('priv', 'Booking saved');
       };
-      if (b) $('bDel').onclick = () => { if (!confirm('Delete this booking?')) return; priv.bookings = priv.bookings.filter(x => x.id !== v.id); closeModal(); save('priv', 'Deleted'); };
+      if (b) $('bDel').onclick = async () => { if (!confirm('Delete this booking' + (files.length ? ' and its ' + files.length + (files.length === 1 ? ' file' : ' files') : '') + '?')) return; await dropFiles(files); priv.bookings = priv.bookings.filter(x => x.id !== v.id); closeModal(); save('priv', 'Deleted'); };
     });
   }
   function notesForm() {
@@ -840,6 +912,7 @@ function start(T, SH) {
   function placeForm(c) {
     const v = c || { lat: BASE[0], lon: BASE[1], hours: 1, stars: 3, kid: 1, cat: Object.keys(T.categories)[0] || 'other' }, f = k => esc(v[k] == null ? '' : v[k]);
     let pm = null;
+    const wd0 = (v.closedWd || []).length ? v.closedWd : [...new Set((v.closed || []).map(k => { const d = DAYS.find(x => x.k === k); return d && d.date ? isoWd(pDate(d.date)) : 0; }).filter(Boolean))];
     modal(`<h3>${c ? 'Edit place' : 'New place'}</h3>
       <label class="fld">Name<input id="pName" maxlength="80" value="${f('name')}"></label>
       <div class="two"><label class="fld">Neighbourhood<input id="pArea" maxlength="40" value="${f('area')}"></label><label class="fld">Category<select id="pCat">${Object.entries(T.categories).map(([k, l]) => `<option value="${esc(k)}" ${v.cat === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
@@ -849,6 +922,9 @@ function start(T, SH) {
       <div class="two"><label class="fld">Opening hours<input id="pTimes" maxlength="160" value="${f('times')}"></label><label class="fld">Price<input id="pPrice" maxlength="80" value="${f('price')}"></label></div>
       <label class="chk"><input type="checkbox" id="pIndoor" ${v.indoor ? 'checked' : ''}> Indoors</label>
       <label class="chk"><input type="checkbox" id="pSunset" ${v.sunset ? 'checked' : ''}> Good at sunset</label>
+      <div class="two"><label class="fld">With small children<select id="pKid">${[[0, 'Not suitable'], [1, 'Fine'], [2, 'Great']].map(([k, l]) => `<option value="${k}" ${+v.kid === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="fld">Wikipedia page (its title)<input id="pWiki" maxlength="120" value="${esc(String(v.wiki || '').replace(/_/g, ' '))}"></label></div>
+      <div class="fld">Closed every<div class="wdays">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((n, i) => `<label><input type="checkbox" data-wd="${i + 1}" ${wd0.includes(i + 1) ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
+      ${c && canTrip() ? `<label class="fld">Long read for the Guide (a line starting with ## is a section title; each other line is a paragraph)<textarea class="ta" id="pRead" rows="6" maxlength="6000">${esc(readToText(G[c.id]))}</textarea></label>` : ''}
       <p class="hint">Position: tap the map to move the pin.</p><div id="pMap" class="lmap pick"></div>
       <div class="two"><label class="fld">Latitude<input id="pLat" inputmode="decimal" value="${f('lat')}"></label><label class="fld">Longitude<input id="pLon" inputmode="decimal" value="${f('lon')}"></label></div>
       <p class="err" id="pErr" role="alert"></p>
@@ -868,11 +944,13 @@ function start(T, SH) {
         const name = $('pName').value.trim(), lat = num($('pLat').value, NaN), lon = num($('pLon').value, NaN);
         if (!name) { $('pErr').textContent = 'A name is needed.'; return; }
         if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) { $('pErr').textContent = 'The coordinates are not valid.'; return; }
-        const price = $('pPrice').value.trim(), indoor = $('pIndoor').checked;
+        const price = $('pPrice').value.trim(), indoor = $('pIndoor').checked, closedWd = [...$('modalBody').querySelectorAll('[data-wd]')].filter(x => x.checked).map(x => +x.dataset.wd);
         const n = Object.assign({ closed: [], suggest: '', wiki: '', kid: 1, visit: indoor ? 'Inside' : 'Outside' }, c || {}, {
           name, area: $('pArea').value.trim(), cat: $('pCat').value, hours: Math.min(12, Math.max(0.25, num($('pHours').value, 1))), stars: Math.min(5, Math.max(1, Math.round(num($('pStars').value, 3)))),
-          tip: $('pTip').value.trim(), desc: $('pDesc').value.trim(), times: $('pTimes').value.trim(), price, free: isFree(price), indoor, sunset: $('pSunset').checked, lat: +lat.toFixed(5), lon: +lon.toFixed(5)
+          tip: $('pTip').value.trim(), desc: $('pDesc').value.trim(), times: $('pTimes').value.trim(), price, free: isFree(price), indoor, sunset: $('pSunset').checked, lat: +lat.toFixed(5), lon: +lon.toFixed(5),
+          kid: Math.min(2, Math.max(0, Math.round(num($('pKid').value, 1)))), wiki: $('pWiki').value.trim().replace(/ /g, '_'), closedWd, closed: DAYS.filter(d => d.date && closedWd.includes(isoWd(pDate(d.date)))).map(d => d.k)
         });
+        if ($('pRead')) { const g = textToRead($('pRead').value); T.guide = T.guide && typeof T.guide === 'object' ? T.guide : {}; if (g) T.guide[c.id] = g; else delete T.guide[c.id]; }
         if (!c) { let id = slug(name).slice(0, 30) || 'place', i = 2; const b0 = id; while (BY[id]) id = b0 + '-' + i++; n.id = id; T.catalog.push(n); }
         else T.catalog[T.catalog.findIndex(x => x.id === c.id)] = n;
         closeModal(); derive(); save('trip', 'Place saved');
@@ -956,10 +1034,11 @@ function start(T, SH) {
   }
   // ---------- checklist ----------
   function renderCheck() {
-    const list = saneChecklist(T.checklist), own = !SH && (admin || assumed), done = list.filter(x => x.done).length;
-    return `<h1 class="pagetitle">Checklist</h1><p class="hint" id="ckCount">${done} of ${list.length} done</p>
-      <ol class="cklist">${list.map(x => `<li class="${x.done ? 'done' : ''}"><label><input type="checkbox" data-ck="${esc(x.id)}" ${x.done ? 'checked' : ''} ${own ? '' : 'disabled'}><span>${esc(x.text)}</span></label>${own ? `<button class="linkbtn" data-ckdel="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">Remove</button>` : ''}</li>`).join('')}</ol>`
-      + (own ? `<div class="info"><label class="fld">Add a step<input id="ckNew" maxlength="120" placeholder="Book airport parking"></label><p class="linkrow"><button class="btn sm primary" id="ckAdd">Add</button><button class="btn sm" id="ckReset">Back to the standard list</button></p></div>` : '');
+    const list = saneChecklist(T.checklist), own = canTrip(), doneN = list.filter(x => x.done).length, start = DAYS[0] && DAYS[0].date;
+    return `<h1 class="pagetitle">Checklist</h1><p class="hint" id="ckCount">${doneN} of ${list.length} done${own && list.length > 1 ? ' · drag ⋮⋮ to change the order' : ''}</p>
+      <ol class="cklist" id="ckList">${list.map(x => { const du = x.due == null || x.done ? '' : TL.dueDate(start, x.due), late = du && TL.diffDays(TL.todayIso(), du) < 0;
+        return `<li class="${x.done ? 'done' : ''}" data-id="${esc(x.id)}">${own ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ''}<label><input type="checkbox" data-ck="${esc(x.id)}" ${x.done ? 'checked' : ''} ${own ? '' : 'disabled'}><span>${esc(x.text)}</span></label>${du ? `<small class="due${late ? ' late' : ''}">by ${esc(shortDate(du))} · ${esc(TL.dueLabel(du))}</small>` : ''}${own ? `<span class="ckacts"><button class="linkbtn" data-ckedit="${esc(x.id)}" aria-label="Edit ${esc(x.text)}">Edit</button><button class="linkbtn" data-ckdel="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">Remove</button></span>` : ''}</li>`; }).join('')}</ol>`
+      + (own ? `<p class="linkrow"><button class="btn sm primary" id="ckAdd">+ Add a step</button><button class="btn sm" id="ckReset">Back to the standard list</button></p><p class="hint">A step can have a date: so many days before the first day of the trip. Late steps turn red here and are counted on the tab.</p>` : '');
   }
   function setChecklist(list, msg) { T.checklist = saneChecklist(list); save('trip', msg); }
   // ---------- export ----------
@@ -991,7 +1070,7 @@ function start(T, SH) {
       });
       if (priv.notes) { add('h2', 'Notes'); text(priv.notes); }
     }
-    const ck = saneChecklist(T.checklist); add('h1', 'Checklist', true); ck.forEach((x, i) => add('p', (x.done ? '[x] ' : '[  ] ') + (i + 1) + '. ' + plain(x.text)));
+    const ck = saneChecklist(T.checklist); add('h1', 'Checklist', true); ck.forEach((x, i) => add('p', (x.done ? '[x] ' : '[  ] ') + (i + 1) + '. ' + plain(x.text) + (x.due != null && !x.done && DAYS[0] && DAYS[0].date ? ' (by ' + shortDate(TL.dueDate(DAYS[0].date, x.due)) + ')' : '')));
     const P = sanePractical(T.practical);
     add('h1', 'Good to know', true); add('p', 'Official source for Italian travellers: Viaggiare Sicuri, ' + vsLink(T.practicalCountry));
     PRACT.forEach(([k, l]) => { if (P[k]) { add('h3', l); text(P[k]); } });
@@ -1023,14 +1102,15 @@ function start(T, SH) {
   }
   // ---------- good to know: currency, plugs, entry rules and other practical facts ----------
   function renderInfo() {
-    const P = sanePractical(T.practical), own = !SH && (admin || assumed), has = Object.keys(P).length > 0, code = vsCode(T.practicalCountry);
+    const P = sanePractical(T.practical), own = canTrip(), has = Object.keys(P).length > 0, code = vsCode(T.practicalCountry);
     return `<h1 class="pagetitle">Good to know</h1>
       <div class="info" id="vsBox"><h3>Viaggiare Sicuri</h3><p>The official page of the Italian Foreign Ministry for each country: entry documents and visas, safety, health, currency, driving and useful numbers. It is the source to trust; the notes below are a summary.</p>
       <p class="linkrow"><a class="btn sm primary" id="vsLink" href="${vsLink(code)}" target="_blank" rel="noopener">${code ? 'Open the country page on Viaggiare Sicuri ↗' : 'Open Viaggiare Sicuri and choose the country ↗'}</a></p></div>`
       + (has ? PRACT.filter(([k]) => P[k]).map(([k, l]) => `<div class="info" data-pk="${k}"><h3>${l}</h3>${mdBlock(P[k])}</div>`).join('')
              : `<div class="empty">${own ? 'No notes yet. Add the currency, plugs, entry rules and other practical facts for this trip.' : 'No notes yet.'}</div>`)
       + (has ? `<p class="asof">${T.practicalFor ? 'Entry rules written for: ' + esc(T.practicalFor) + '. ' : ''}These notes were written with an AI assistant or by hand, and rules change: before you travel, check the country page on <a href="${vsLink(code)}" target="_blank" rel="noopener">Viaggiare Sicuri</a>.</p>` : '')
-      + (own ? `<p class="linkrow"><button class="btn primary" id="gkAi">${has ? 'Redo with ChatGPT or Claude' : 'Fill in with ChatGPT or Claude'}</button><button class="btn" id="gkEdit">${has ? 'Edit by hand' : 'Write by hand'}</button></p>` : '');
+      + (own ? `<p class="linkrow"><button class="btn primary" id="gkAi">${has ? 'Redo with ChatGPT or Claude' : 'Fill in with ChatGPT or Claude'}</button><button class="btn" id="gkEdit">${has ? 'Edit by hand' : 'Write by hand'}</button></p>` : '')
+      + fxHtml();
   }
   function practicalAi() {
     modal(`<h3>Good to know</h3><label class="fld">Passport(s) you travel with (used for the entry rules)<input id="gkWho" maxlength="80" placeholder="Italian" value="${esc(T.practicalFor || 'Italian')}"></label>${aiBox('k', promptPractical(T, T.practicalFor || 'Italian'), 'Save')}`, () => {
@@ -1065,13 +1145,8 @@ function start(T, SH) {
   }
   function renderSettings() {
     if (!(uid || assumed)) return '<div class="info"><p>Sign in to manage the trip.</p></div>';
-    const noRead = CAT.filter(c => !G[c.id]).length, own = canEdit(); let h = '';
-    h += `<div class="info"><h3>Travel companions</h3><p>People who travel with you on this trip. Through their personal link and a password they can change the plan and the places, and see the bookings. Create a person's link in Plan, under Share with friends, then add them here.</p>
-      ${people == null ? '<p class="hint">' + (synced ? 'Loading people…' : 'People appear here when you are online.') + '</p>' : !people.length ? '<p class="hint">No personal links yet. Create one in Plan first.</p>' : people.map(pp => { const on = (pp.trips || []).includes(T.id); return `<div class="share"><p><b>${esc(pp.name)}</b> <span class="hint">${on ? 'on this trip' : 'not on this trip'}${pp.has_pass ? '' : ' · no password yet'}${pp.locked ? ' · locked after too many wrong passwords' : ''}</span></p>
-        ${on ? '' : `<label class="fld">${pp.has_pass ? 'New password (leave empty to keep the one they have)' : 'Password for their guides (6 characters or more)'}<input data-cpw="${esc(pp.token)}" maxlength="40" autocomplete="off" value="${pp.has_pass ? '' : esc(suggest)}"></label>`}
-        ${compMsg[pp.token] ? `<textarea class="ta" rows="4" readonly>${esc(compMsg[pp.token])}</textarea><div class="linkrow"><button class="btn sm" data-ccopy="${esc(pp.token)}">Copy message</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(compMsg[pp.token])}" target="_blank" rel="noopener">Send on WhatsApp ↗</a></div>` : ''}
-        <div class="linkrow"><button class="btn sm${on ? '' : ' primary'}" data-${on ? 'cdet' : 'catt'}="${esc(pp.token)}">${on ? 'Remove from this trip' : 'Add to this trip'}</button></div></div>`; }).join('')}
-      <p class="err" id="cErr" role="alert"></p></div>
+    const noRead = CAT.filter(c => !G[c.id]).length, own = canEdit(); let h = (canTrip() ? settingsExtra() : '') + offlineHtml();
+    h += shareHtml() + `
       <div class="info"><h3>Export the guide</h3><p>One document with the itinerary, the checklist, Good to know, getting around and every place with its long read.</p>
       <label class="chk"><input type="checkbox" id="exPriv" checked> Include bookings and notes (keep the document private)</label>
       <p class="linkrow"><button class="btn sm primary" id="exWord">Word document</button><button class="btn sm" id="exPdf">PDF</button></p>
@@ -1085,13 +1160,13 @@ function start(T, SH) {
       <div class="info"><h3>Archive</h3><p>${T.archived ? 'This trip is archived.' : 'Moves the trip to the Archived list on the Guides page. Nothing is deleted.'}</p><button class="btn sm" id="sArch">${T.archived ? 'Restore the trip' : 'Archive the trip'}</button></div>`;
     if (own) h += `<div class="info"><h3>Name of the trip</h3><label class="fld"><input id="sName" maxlength="40" value="${esc(T.title || '')}"></label><button class="btn sm" id="sRename">Save the name</button></div>
       <div class="info"><h3>Long reads</h3><p>${noRead ? noRead + ' places have no long read.' : 'Every place has a long read.'}</p>${noRead ? '<button class="btn sm" id="sReads">Add long reads with AI</button>' : ''}</div>
-      <div class="info"><h3>Delete</h3><p>Removes the trip, its plan and its bookings, and ends the access of its travel companions. This cannot be undone.</p><button class="btn sm" id="sDel">Delete the trip</button></div>
+      <div class="info"><h3>Delete</h3><p>Removes the trip, its plan, its bookings and tickets, and ends its link for everyone it was shared with. This cannot be undone.</p><button class="btn sm" id="sDel">Delete the trip</button></div>
       <p class="asof">Catalogue written by an AI assistant: opening hours, prices and positions can be wrong. Check them before you travel.</p>`;
     return h;
   }
   function bindSettings() {
     const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
-    if (people == null && synced) loadPeople();
+    bindExtra(); bindOffline(); bindShare();
     on('sBackup', backupTrip);
     viewEl.querySelectorAll('[data-catt]').forEach(b => b.onclick = async () => {
       const tok = b.dataset.catt, pp = (people || []).find(x => x.token === tok), inp = viewEl.querySelector(`[data-cpw="${tok}"]`), pw = inp ? inp.value.trim() : '';
@@ -1100,7 +1175,7 @@ function start(T, SH) {
       if (!synced) { toast('You need a connection'); return; }
       try {
         const { data, error } = await sb.rpc('companion_attach', { p_token: tok, p_trip: T.id, p_pass: pw });
-        if (error || data !== true) { $('cErr').textContent = error && /42883|PGRST202/.test(error.code || '') ? 'The database is not up to date: run setup.sql again in Supabase.' : 'Could not add them (' + (error && (error.message || error.code) || 'error') + ').'; return; }
+        if (error || data !== true) { $('cErr').textContent = error && /42883|PGRST202/.test(error.code || '') ? 'The database is not up to date: see "Updating" in WEBAPP.md.' : 'Could not add them (' + (error && (error.message || error.code) || 'error') + ').'; return; }
         compMsg[tok] = `${T.title || 'Trip'}: your personal link\n${rootUrl()}?invite=${tok}&n=${encodeURIComponent(pp.name)}\n${pw ? 'Password for the trip guide: ' + pw : 'For the trip guide, use the password you already have.'}`;
         suggest = randomPass(); toast('Added to this trip'); await loadPeople(); render();
       } catch (x) { toast('You need a connection'); }
@@ -1120,9 +1195,413 @@ function start(T, SH) {
     on('sDel', async () => {
       if (!synced) { toast('You need a connection'); return; }
       if (!confirm('Permanently delete the trip "' + (T.title || '') + '" with its plan and bookings?')) return;
-      try { const { error } = await sb.from('trips').delete().eq('id', T.id); if (error) { toast('Only the admin can delete a trip'); return; } ['tripdata:', 'tripplan:', 'trippriv:'].forEach(p => ls.del(p + T.id)); ls.del('triplist'); location.href = './'; } catch (x) { toast('You need a connection'); }
+      try { const files = allFiles(); const { error } = await sb.from('trips').delete().eq('id', T.id); if (error) { toast('Only the owner can delete a trip'); return; } await dropFiles(files); ['tripdata:', 'tripplan:', 'trippriv:', 'tripdone:', 'tripmaps:'].forEach(p => ls.del(p + T.id)); ls.del('triplist'); location.href = './'; } catch (x) { toast('You need a connection'); }
     });
   }
+  // ======================= version 2: editing, on-the-trip tools =======================
+  const canTrip = () => ACC.role === 'owner' && !!(admin || assumed);      // the trip itself (days, dates, details): its owner only
+  let arrange = false, nearOn = false, me = null;
+  let done = ls.get('tripdone:' + T.id) || {};            // stops ticked off or skipped: kept on this device
+  const setDone = (id, v) => { if (v) done[id] = v; else delete done[id]; ls.set('tripdone:' + T.id, done); render(); };
+  const go = v => { view = v; if (v === 'itin') { curDay = null; } render(); window.scrollTo({ top: 0 }); };
+  function locate(then) {
+    if (!navigator.geolocation) { toast('This device does not share its position'); return; }
+    toast('Finding where you are…');
+    navigator.geolocation.getCurrentPosition(p => { me = [p.coords.latitude, p.coords.longitude]; then(); }, () => toast('Your position is not available'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  }
+  // ---------- sunset, worked out for each day from the date and the place ----------
+  function sunOf(d) {
+    const at = d ? (dayEnd(d) || dayStart(d)) : BASE, t = d && d.date && at ? TL.sunTimes(d.date, at[0], at[1]) : null;
+    return t && t.sunset ? TL.clock(t.sunset, TL.validZone(T.tz) ? T.tz : '') : (T.sunset || '');
+  }
+  // ---------- a timetable for the day ----------
+  function dayTimes(d) {
+    const { legs } = dayLegs(d), stops = []; let li = 0;
+    const start = TL.minutesOf(d.start) != null ? TL.minutesOf(d.start) : d.slots[0] === 'pm' ? 15 * 60 : 9 * 60;
+    d.slots.forEach(s => plan.days[d.k][s].forEach(id => stops.push({ id, slot: s, travelMin: legs[li++] * PACE.minPerKm, visitMin: BY[id].hours * 60 })));
+    const out = { start }; TL.timetable(start, stops, d.slots.length > 1 ? 60 : 0, d.slots.length > 1 ? 13.5 * 60 : null).forEach(x => { out[x.id] = x; });
+    return out;
+  }
+  const bookName = b => (BT[b.type] || BT.altro).split(' ')[0] + ' ' + (b.title || (BT[b.type] || BT.altro).split(' ').slice(1).join(' '));
+  const dayBookings = d => canPriv() && Array.isArray(priv.bookings) ? priv.bookings.filter(b => b.date && b.date === d.date).sort((a, b) => String(a.start || '').localeCompare(String(b.start || ''))) : [];
+  const bookLine = b => `<div class="brow"><span class="when">${esc(b.start || 'today')}</span><span>${esc(bookName(b))}${b.ref ? ` · code <span class="ref">${esc(b.ref)}</span> <button class="linkbtn" data-copy="${esc(b.ref)}">Copy</button>` : ''}</span></div>`;
+  function nowCard(d, tt) {
+    const ids = dayIds(d), next = ids.find(id => !done[id]), c = next && BY[next], now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+    const nb = dayBookings(d).find(b => TL.minutesOf(b.start) == null || TL.minutesOf(b.start) >= nm - 30);
+    let h = `<div class="nowcard" style="--c:var(--d${esc(d.k)})"><span class="tag now">Today</span>`;
+    if (c) h += `<p class="nx">Next stop: <b>${esc(c.name)}</b></p><p class="hint">${tt[next] ? 'Planned for ' + TL.hhmm(tt[next].arrive) : ''}${me ? (tt[next] ? ' · ' : '') + fmtKm(km(me, [c.lat, c.lon])) + ' from you, ' + fmtMin(km(me, [c.lat, c.lon])) + ' ' + MOVE : ''}</p>
+      <p class="linkrow"><a class="btn primary" href="${gmDir(c)}" target="_blank" rel="noopener">Directions ↗</a><button class="btn" data-nowdone="${esc(next)}">Done ✓</button><button class="btn" id="nowLoc">${me ? 'Update my position' : 'How far am I?'}</button></p>`;
+    else h += `<p class="nx">${ids.length ? 'Every stop of today is done.' : 'Nothing is planned for today yet.'}</p>`;
+    if (nb) h += `<div class="nb"><span class="hint">Next booking</span>${bookLine(nb)}</div>`;
+    return h + '</div>';
+  }
+  // ---------- arranging: drag stops between days ----------
+  function renderArrange() {
+    const row = (id, dk) => { const c = BY[id]; return `<div class="arow" data-id="${esc(id)}"><span class="grip" aria-hidden="true">⋮⋮</span><span class="an">${esc(c.name)}</span><small>${fmtH(c.hours)}${dk && (c.closed || []).includes(dk) ? ' · <b class="bad">closed</b>' : ''}${c.sunset ? ' · ☼' : ''}</small></div>`; };
+    const rest = CAT.filter(c => !whereIs(c.id)).sort((a, b) => b.stars - a.stars);
+    return `<p class="linkrow"><button class="btn primary" id="arrOff">Done</button><button class="btn sm" id="evenOut">Even out the days</button></p><p class="hint">Drag ⋮⋮ to move a stop within a day, to another day, or out of the plan.</p>
+      <div class="board">${DAYS.map((d, i) => `<section class="bday" style="--c:var(--d${esc(d.k)})"><h3><b>${i + 1}</b>${esc(d.label)}${d.title ? ' · ' + esc(d.title) : ''}</h3>${d.slots.map(s => { const ids = plan.days[d.k][s], h = hours(ids); return `<div class="bslot"><span class="bl">${s === 'am' ? 'Morning' : 'Afternoon'} <i class="${h > CAP[s] + 0.5 ? 'over' : ''}">${fmtH(h)} of ~${fmtH(CAP[s])}</i></span><div class="alist" data-day="${esc(d.k)}" data-slot="${s}">${ids.map(id => row(id, d.k)).join('')}</div></div>`; }).join('')}</section>`).join('')}
+      <section class="bday rest" style="--c:var(--muted)"><h3>Not in the plan (${rest.length})</h3><div class="alist" data-day="" data-slot="">${rest.map(c => row(c.id, '')).join('')}</div></section></div>`;
+  }
+  function readLists(sel, itemSel) {   // after a drag: the page is the truth, the plan follows it
+    const seen = new Set();
+    viewEl.querySelectorAll(sel).forEach(l => { const dk = l.dataset.day, s = l.dataset.slot; if (!dk || !plan.days[dk] || !plan.days[dk][s]) return; plan.days[dk][s] = [...l.querySelectorAll(itemSel)].map(x => x.dataset.id).filter(id => BY[id] && !seen.has(id) && seen.add(id)); });
+    save('plan');
+  }
+  // ---------- shortest order within a day; moving stops out of days that are too full ----------
+  function optDay(d) {
+    const ids = dayIds(d); if (ids.length < 3) { toast('Add at least three stops first'); return; }
+    const sun = d.slots.includes('pm') ? ids.filter(id => BY[id].sunset).slice(0, 1) : [], rest = ids.filter(id => !sun.includes(id)), pts = rest.map(id => [BY[id].lat, BY[id].lon]);
+    const order = TL.shortestOrder(dayStart(d), pts, sun.length ? [BY[sun[0]].lat, BY[sun[0]].lon] : dayEnd(d)).map(i => rest[i]).concat(sun), before = dayLegs(d).tot, next = {};
+    d.slots.forEach(s => { next[s] = []; });
+    if (d.slots.length === 1) next[d.slots[0]] = order;
+    else { let h = 0; order.forEach(id => { const c = BY[id]; if (!sun.includes(id) && !next.pm.length && (h === 0 || h + c.hours <= CAP.am + 0.25)) { next.am.push(id); h += c.hours; } else next.pm.push(id); }); }
+    const old = plan.days[d.k]; plan.days[d.k] = next; const after = dayLegs(d).tot;
+    if (after >= before - 0.05) { plan.days[d.k] = old; toast('This is already the shortest order'); return; }
+    if (!confirm(`Reorder the stops of ${d.label}? ${ROAD ? 'The drive' : 'The walk'} goes from ${fmtKm(before)} to ${fmtKm(after)}.`)) { plan.days[d.k] = old; return; }
+    save('plan', 'Stops reordered');
+  }
+  function evenOut() {
+    const p = JSON.parse(JSON.stringify(plan.days)), moves = [], pos = id => [BY[id].lat, BY[id].lon], sum = a => a.reduce((x, id) => x + BY[id].hours, 0);
+    const idsOf = d => d.slots.flatMap(s => p[d.k][s]), hrs = d => sum(idsOf(d)), cap = d => d.slots.reduce((a, s) => a + CAP[s], 0);
+    const centre = d => { const ids = idsOf(d); return ids.length ? [ids.reduce((a, id) => a + BY[id].lat, 0) / ids.length, ids.reduce((a, id) => a + BY[id].lon, 0) / ids.length] : dayStart(d); };
+    for (let guard = 0; guard < 80; guard++) {
+      const over = DAYS.filter(d => hrs(d) > cap(d) + 0.5).sort((a, b) => (hrs(b) - cap(b)) - (hrs(a) - cap(a)))[0]; if (!over) break;
+      const oc = centre(over), cand = idsOf(over).filter(id => !BY[id].sunset).sort((a, b) => TL.km(oc, pos(b)) - TL.km(oc, pos(a))); let moved = false;
+      for (const id of cand) {
+        const c = BY[id], to = DAYS.filter(d => d !== over && !(c.closed || []).includes(d.k) && hrs(d) + c.hours <= cap(d) + 0.25).sort((a, b) => TL.km(centre(a), pos(id)) - TL.km(centre(b), pos(id)))[0];
+        if (!to) continue;
+        over.slots.forEach(s => { const i = p[over.k][s].indexOf(id); if (i >= 0) p[over.k][s].splice(i, 1); });
+        const slot = to.slots.slice().sort((a, b) => (CAP[b] - sum(p[to.k][b])) - (CAP[a] - sum(p[to.k][a])))[0];
+        p[to.k][slot].push(id); moves.push(c.name + ': ' + over.label + ' → ' + to.label); moved = true; break;
+      }
+      if (!moved) break;
+    }
+    if (!moves.length) { toast(DAYS.some(d => hrs(d) > cap(d) + 0.5) ? 'No other day has room for more stops' : 'No day is over its hours'); return; }
+    if (!confirm('Move ' + moves.length + (moves.length === 1 ? ' stop' : ' stops') + ' from the fullest days to days with room?\n\n' + moves.slice(0, 8).join('\n') + (moves.length > 8 ? '\n…' : ''))) return;
+    plan.days = p; save('plan', 'Days evened out');
+  }
+  // ---------- editing the days and the trip ----------
+  // Older trips name the closed days themselves: turn them into weekdays before any date moves.
+  function keepClosedDays() { T.catalog.forEach(c => { if ((c.closed || []).length && !(c.closedWd || []).length) c.closedWd = [...new Set(c.closed.map(k => { const d = DAYS.find(x => x.k === k); return d && d.date ? isoWd(pDate(d.date)) : 0; }).filter(Boolean))]; }); }
+  function redate(days, startIso) {
+    const s = pDate(startIso), long = spansMonths(s, days.length);
+    days.forEach((d, i) => { const x = addDays(s, i); d.date = iso(x); d.label = dayLabelOf(x, long); });
+    T.days = days; T.dates = fmtRange(s, addDays(s, days.length - 1));
+    T.catalog.forEach(c => { c.closed = days.filter(d => (c.closedWd || []).includes(isoWd(pDate(d.date)))).map(d => d.k); });
+  }
+  function newDay(after) {
+    let n = DAYS.reduce((a, d) => Math.max(a, +String(d.k).replace(/\D/g, '') || 0), 0) + 1; while (DAYS.some(d => d.k === 'd' + n)) n++;
+    return Object.assign({ k: 'd' + n, title: '', note: '', rain: '', slots: ['am', 'pm'] }, after && after.stay ? { stay: after.stay } : {});
+  }
+  function afterDays(msg) { derive(); plan = normalize(plan); crumb(); save('plan'); save('trip', msg); }
+  function dayForm(d) {
+    const cur = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color.toUpperCase() : '', first = DAYS[0] && DAYS[0].date; let col = cur;
+    modal(`<h3>${esc(d.label)}</h3>
+      <label class="fld">Title of the day<input id="dTitle" maxlength="60" value="${esc(d.title || '')}" placeholder="Old town and the river"></label>
+      <label class="fld">Notes<textarea class="ta" id="dNote" rows="3" maxlength="800">${esc(d.note || '')}</textarea></label>
+      <label class="fld">If it rains<textarea class="ta" id="dRain" rows="2" maxlength="400">${esc(d.rain || '')}</textarea></label>
+      <div class="two"><label class="fld">The day starts at<input type="time" id="dStart" value="${TL.minutesOf(d.start) != null ? esc(d.start) : ''}"></label>
+        <div class="fld">Parts of the day<label class="chk"><input type="checkbox" id="dAm" ${d.slots.includes('am') ? 'checked' : ''}> Morning</label><label class="chk"><input type="checkbox" id="dPm" ${d.slots.includes('pm') ? 'checked' : ''}> Afternoon</label></div></div>
+      <p class="hint">Leave the start empty for 09:00, or 15:00 on a day with the afternoon only.</p>
+      <div class="fld">Colour<div class="swatches" id="dCols"><button type="button" data-col="" aria-pressed="${!cur}" class="auto">Auto</button>${PALETTE.map(c => `<button type="button" data-col="${c}" aria-pressed="${cur === c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</div></div>
+      <p class="err" id="dErr" role="alert"></p>
+      <div class="row"><button class="btn" type="button" id="dX">Cancel</button><button class="btn primary" type="button" id="dOk">Save</button></div>
+      ${first ? `<p class="linkrow" style="margin-top:14px"><button class="btn sm" type="button" id="dAdd">Add a free day after this one</button>${DAYS.length > 1 ? '<button class="btn sm" type="button" id="dDel">Remove this day</button>' : ''}</p>` : ''}`, () => {
+      $('dCols').querySelectorAll('button').forEach(b => b.onclick = () => { col = b.dataset.col; $('dCols').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+      $('dX').onclick = closeModal;
+      $('dOk').onclick = () => {
+        const slots = [$('dAm').checked && 'am', $('dPm').checked && 'pm'].filter(Boolean);
+        if (!slots.length) { $('dErr').textContent = 'Keep the morning, the afternoon or both.'; return; }
+        const lost = d.slots.filter(s => !slots.includes(s)).reduce((a, s) => a + plan.days[d.k][s].length, 0);
+        if (lost && !confirm(lost + (lost === 1 ? ' stop goes' : ' stops go') + ' back to the catalogue. Continue?')) return;
+        Object.assign(d, { title: $('dTitle').value.trim(), note: $('dNote').value.trim(), rain: $('dRain').value.trim(), slots }); const st = $('dStart').value;
+        if (TL.minutesOf(st) != null) d.start = st; else delete d.start;
+        if (col) d.color = col; else delete d.color;
+        closeModal(); afterDays('Day saved');
+      };
+      if ($('dAdd')) $('dAdd').onclick = () => {
+        if (DAYS.length >= MAXDAYS) { $('dErr').textContent = 'A trip has at most ' + MAXDAYS + ' days.'; return; }
+        keepClosedDays(); const nd = newDay(d), days = DAYS.slice(); days.splice(DAYS.indexOf(d) + 1, 0, nd); redate(days, first);
+        closeModal(); curDay = nd.k; afterDays('Day added');
+      };
+      if ($('dDel')) $('dDel').onclick = () => {
+        const n = dayIds(d).length;
+        if (!confirm('Remove ' + d.label + '?' + (n ? ' Its ' + n + (n === 1 ? ' stop goes' : ' stops go') + ' back to the catalogue.' : '') + ' The days after it move one day earlier.')) return;
+        keepClosedDays(); redate(DAYS.filter(x => x !== d), first);
+        closeModal(); curDay = null; afterDays('Day removed');
+      };
+    });
+  }
+  function tripForm() {
+    let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) { }
+    const first = DAYS[0] && DAYS[0].date || '';
+    modal(`<h3>Trip details</h3>
+      <label class="fld">City or area<input id="tCity" maxlength="60" value="${esc(T.city || '')}"></label>
+      <div class="two"><label class="fld">First day<input type="date" id="tStart" value="${esc(first)}"></label><label class="fld">Number of days<input type="number" id="tDays" min="1" max="${MAXDAYS}" value="${DAYS.length}" inputmode="numeric"></label></div>
+      <p class="hint">Moving the first day moves every day with it. With fewer days, the last ones are removed and their stops go back to the catalogue. Bookings keep their own dates.</p>
+      <div class="two"><label class="fld">Language of the texts<select id="tLang"><option ${/ital/i.test(T.lang || '') ? '' : 'selected'}>English</option><option ${/ital/i.test(T.lang || '') ? 'selected' : ''}>Italian</option></select></label>
+        <label class="fld">Time zone<input id="tTz" list="tZones" value="${esc(T.tz || '')}" placeholder="Europe/Rome" autocomplete="off"><datalist id="tZones">${zones.map(z => `<option value="${esc(z)}">`).join('')}</datalist></label></div>
+      <div class="two"><label class="fld">Morning: hours of visits<input id="tAm" type="number" step="0.5" min="1" max="8" value="${esc(CAP.am)}"></label><label class="fld">Afternoon: hours of visits<input id="tPm" type="number" step="0.5" min="1" max="10" value="${esc(CAP.pm)}"></label></div>
+      <div class="two"><label class="fld">Walking pace, minutes per km<input id="tPace" type="number" min="8" max="30" value="${esc(Object.assign({ minPerKm: 15 }, T.pace).minPerKm)}"></label><label class="fld">Currency there (three letters)<input id="tCur" maxlength="3" autocapitalize="characters" value="${esc(T.cur || '')}" placeholder="${esc(guessCur() || 'EUR')}"></label></div>
+      <label class="fld">Its code in Plan (three letters, used to mark the place visited after the trip)<input id="tDest" maxlength="3" autocapitalize="characters" value="${esc(T.dest || '')}" placeholder="LIS"></label>
+      <label class="fld">Getting around<textarea class="ta" id="tMov" rows="5" maxlength="3000">${esc(T.transport || '')}</textarea></label>
+      <p class="err" id="tErr" role="alert"></p>
+      <div class="row"><button class="btn" type="button" id="tX">Cancel</button><button class="btn primary" type="button" id="tOk">Save</button></div>`, () => {
+      $('tX').onclick = closeModal;
+      $('tOk').onclick = () => {
+        const start = $('tStart').value, n = Math.round(num($('tDays').value, 0)), tz = $('tTz').value.trim(), cur = $('tCur').value.trim().toUpperCase(), dest = $('tDest').value.trim().toUpperCase(), E = m => { $('tErr').textContent = m; };
+        if (!pDate(start)) return E('Choose the first day.');
+        if (!(n >= 1 && n <= MAXDAYS)) return E('The number of days goes from 1 to ' + MAXDAYS + '.');
+        if (tz && !TL.validZone(tz)) return E('Choose the time zone from the list, for example Europe/Rome, or leave it empty.');
+        if (cur && !/^[A-Z]{3}$/.test(cur)) return E('The currency is three letters, for example EUR.');
+        if (dest && !/^[A-Z0-9]{3}$/.test(dest)) return E('The code in Plan is three letters, for example LIS.');
+        const lost = DAYS.slice(n).reduce((a, d) => a + dayIds(d).length, 0);
+        if (n < DAYS.length && !confirm('Remove the last ' + (DAYS.length - n) + (DAYS.length - n === 1 ? ' day' : ' days') + '?' + (lost ? ' ' + lost + (lost === 1 ? ' stop goes' : ' stops go') + ' back to the catalogue.' : ''))) return;
+        keepClosedDays();
+        const days = DAYS.slice(0, n); while (days.length < n) { const nd = newDay(days[days.length - 1]); nd.k = 'd' + (Math.max(0, ...DAYS.concat(days).map(d => +String(d.k).replace(/\D/g, '') || 0)) + 1); days.push(nd); }
+        const lang = $('tLang').value === 'Italian' ? 'Italian' : 'English';
+        Object.assign(T, { city: $('tCity').value.trim() || T.city, lang, wikiLang: wikiOf(lang), tz, cur, dest, transport: $('tMov').value.trim().slice(0, 3000),
+          cap: { am: Math.min(8, Math.max(1, num($('tAm').value, 3.5))), pm: Math.min(10, Math.max(1, num($('tPm').value, 3.5))) }, pace: Object.assign({}, T.pace, { minPerKm: Math.min(30, Math.max(8, num($('tPace').value, 15))) }) });
+        redate(days, start); closeModal(); afterDays('Trip saved');
+      };
+    });
+  }
+  function catsForm() {
+    const used = k => CAT.filter(c => c.cat === k).length, rows = Object.entries(T.categories || {});
+    modal(`<h3>Categories</h3><p class="hint">The filters at the top of the Catalogue. A category in use by a place cannot be deleted.</p>
+      <div id="kList">${rows.map(([k, l]) => `<div class="two" data-k="${esc(k)}"><label class="fld">${used(k)} ${used(k) === 1 ? 'place' : 'places'}<input maxlength="30" value="${esc(l)}"></label><div class="fld">&nbsp;<button class="btn sm" type="button" data-kdel="${esc(k)}" ${used(k) ? 'disabled' : ''}>Delete</button></div></div>`).join('')}</div>
+      <label class="fld">New category<input id="kNew" maxlength="30" placeholder="Markets"></label>
+      <p class="err" id="kErr" role="alert"></p>
+      <div class="row"><button class="btn" type="button" id="kX">Cancel</button><button class="btn primary" type="button" id="kOk">Save</button></div>`, () => {
+      $('kX').onclick = closeModal;
+      $('kList').querySelectorAll('[data-kdel]').forEach(b => b.onclick = () => b.closest('[data-k]').remove());
+      $('kOk').onclick = () => {
+        const out = {}; $('kList').querySelectorAll('[data-k]').forEach(r => { const l = r.querySelector('input').value.trim(); if (l) out[r.dataset.k] = str(l, 30); });
+        Object.keys(T.categories || {}).forEach(k => { if (used(k) && !out[k]) out[k] = T.categories[k]; });
+        const nw = $('kNew').value.trim(); if (nw) { const k = slug(nw).slice(0, 20); if (!k) { $('kErr').textContent = 'Use letters or numbers in the name.'; return; } if (Object.keys(out).length >= 12 && !out[k]) { $('kErr').textContent = 'Twelve categories at most.'; return; } out[k] = str(nw, 30); }
+        T.categories = out; closeModal(); derive(); save('trip', 'Categories saved');
+      };
+    });
+  }
+  // A long read typed by hand: a line starting with "## " is the title of a section, every other line is a paragraph.
+  const readToText = g => g && Array.isArray(g.sezioni) ? g.sezioni.map(s => (s.t ? '## ' + s.t + '\n' : '') + (s.p || []).join('\n')).join('\n\n') : '';
+  function textToRead(t) {
+    const secs = []; let cur = null;
+    String(t || '').split('\n').forEach(l => { const s = l.trim(); if (/^##\s+/.test(s)) { cur = { t: str(s.replace(/^##\s+/, ''), 60), p: [] }; secs.push(cur); } else if (s) { if (!cur) { cur = { t: '', p: [] }; secs.push(cur); } cur.p.push(str(s, 1200)); } });
+    const sezioni = secs.filter(s => s.p.length).slice(0, 6); if (!sezioni.length) return null;
+    return { lettura: Math.min(15, Math.max(1, Math.round(sezioni.reduce((a, s) => a + s.p.join(' ').split(/\s+/).length, 0) / 200))) + ' min', sezioni };
+  }
+  function ckForm(x) {
+    modal(`<h3>${x ? 'Edit step' : 'New step'}</h3>
+      <label class="fld">What to do<input id="cText" maxlength="120" value="${esc(x ? x.text : '')}"></label>
+      <label class="fld">Due how many days before the first day (empty for no date)<input id="cDue" type="number" min="0" max="365" inputmode="numeric" value="${x && x.due != null ? esc(x.due) : ''}"></label>
+      <p class="err" id="cErr2" role="alert"></p>
+      <div class="row"><button class="btn" type="button" id="cX">Cancel</button><button class="btn primary" type="button" id="cOk">Save</button></div>`, () => {
+      $('cX').onclick = closeModal;
+      $('cOk').onclick = () => {
+        const text = $('cText').value.trim(), dv = $('cDue').value.trim(), due = dv === '' ? null : Math.round(num(dv, 0)), l = saneChecklist(T.checklist);
+        if (!text) { $('cErr2').textContent = 'Write what to do.'; return; }
+        if (x) l.forEach(y => { if (y.id === x.id) { y.text = text; y.due = due; } });
+        else { if (l.length >= 40) { $('cErr2').textContent = 'The list is full.'; return; } l.push({ id: 'c' + Date.now().toString(36).slice(-8), text, done: false, due }); }
+        closeModal(); setChecklist(l, 'Saved');
+      };
+    });
+  }
+  // ---------- bookings: shortcuts, tickets and documents, the emergency card ----------
+  const httpUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(u || '') ? u : '';
+  const telOf = p => { const t = String(p || '').replace(/[^\d+]/g, ''); return t.length >= 5 ? t : ''; };
+  function bookShortcuts(b) {
+    const addr = b.from || b.to || '', tel = telOf(b.phone), url = httpUrl(b.url), files = Array.isArray(b.files) ? b.files : [];
+    const h = `${b.ref ? `<button class="btn sm" data-copy="${esc(b.ref)}">Copy code</button>` : ''}${addr ? `<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener">Navigate ↗</a>` : ''}${tel ? `<a class="btn sm" href="tel:${esc(tel)}">Call</a>` : ''}${url ? `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Open link ↗</a>` : ''}${files.map(f => `<button class="btn sm file" data-file="${esc(f.path)}">📎 ${esc(f.name)}</button>`).join('')}`;
+    return h ? `<p class="linkrow sc">${h}</p>` : '';
+  }
+  const allFiles = () => (Array.isArray(priv.bookings) ? priv.bookings : []).flatMap(b => Array.isArray(b.files) ? b.files : []);
+  async function fetchFile(f) {
+    let blob = await cachedFile(f.path); if (blob) return blob;
+    if (!sb || !online()) { toast('Not saved on this device yet: you need a connection'); return null; }
+    try { const { data, error } = await sb.storage.from(BUCKET).download(f.path); if (error || !data) { toast('Could not open the file'); return null; } await cacheFile(f.path, data); return data; } catch (e) { toast('Could not open the file'); return null; }
+  }
+  async function openFile(path) {
+    const f = allFiles().find(x => x.path === path); if (!f) return;
+    const got = await fetchFile(f); if (!got) return;
+    const blob = got.type ? got : new Blob([got], { type: f.type || 'application/octet-stream' }), url = URL.createObjectURL(blob);
+    if (/^image\//.test(blob.type)) modal(`<h3>${esc(f.name)}</h3><p><img src="${url}" alt="${esc(f.name)}" style="width:100%;height:auto;border-radius:8px"></p><div class="row"><button class="btn" type="button" id="fX2">Close</button></div>`, () => { $('fX2').onclick = closeModal; modalCleanup = () => URL.revokeObjectURL(url); });
+    else { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  }
+  async function attach(bk, file) {
+    if (!/^(image\/(png|jpeg|webp|gif|heic|heif)|application\/pdf)$/.test(file.type)) { toast('Attach a PDF or a picture'); return false; }
+    if (file.size > 8 * 1024 * 1024) { toast('The file is larger than 8 MB'); return false; }
+    if ((bk.files || []).length >= 8) { toast('Eight files at most for one booking'); return false; }
+    if (!sb || !synced || !online()) { toast('You need a connection to attach a file'); return false; }
+    const ext = (/\.([a-z0-9]{2,5})$/i.exec(file.name) || [0, 'bin'])[1].toLowerCase(), path = T.id + '/' + bk.id + '/' + Date.now().toString(36) + '-' + (slug(file.name.replace(/\.[^.]+$/, '')).slice(0, 40) || 'file') + '.' + ext;
+    try {
+      const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+      if (error) { toast(/bucket|not found|row-level|policy/i.test(error.message || '') ? 'Attachments need the 2.0 database additions: see WEBAPP.md' : 'Could not upload the file'); return false; }
+    } catch (e) { toast('Could not upload the file'); return false; }
+    await cacheFile(path, file);
+    bk.files = (bk.files || []).concat([{ name: str(file.name, 80), path, type: file.type, size: file.size }]);
+    return true;
+  }
+  async function dropFiles(files) { if (!files.length) return; files.forEach(f => uncacheFile(f.path)); try { if (sb && synced && online()) await sb.storage.from(BUCKET).remove(files.map(f => f.path)); } catch (e) { } }
+  const EM = [['numbers', 'Local emergency numbers'], ['embassy', 'Embassy or consulate'], ['insurer', 'Travel insurance and policy number'], ['insphone', 'Insurance helpline'], ['hotel', 'Where you stay: name'], ['address', 'Where you stay: address, written the local way'], ['hotelphone', 'Where you stay: phone'], ['note', 'Anything else: allergies, blood group, a contact at home']];
+  const emOf = () => priv.emergency && typeof priv.emergency === 'object' ? priv.emergency : {};
+  function emergencyHtml() {
+    const E = emOf(), has = EM.some(([k]) => E[k]), edit = canBook(), hint = sanePractical(T.practical).emergency;
+    if (!has && !edit) return '';
+    return `<div class="info emerg"><h3>Emergency card</h3>${has ? EM.filter(([k]) => E[k]).map(([k, l]) => `<p><span class="hint">${l}</span><br>${/phone$/.test(k) && telOf(E[k]) ? `<a href="tel:${esc(telOf(E[k]))}">${esc(E[k])}</a>` : md(E[k]).replace(/\n/g, '<br>')}</p>`).join('')
+      : `<p style="color:var(--muted)">Local numbers, your embassy, the insurance policy and the address of where you stay: in one place, also without a connection.</p>${hint ? `<p class="hint">From Good to know: ${esc(hint)}</p>` : ''}`}
+      <p class="linkrow">${E.hotel || E.address ? '<button class="btn sm primary" id="emTaxi">Show the address to a driver</button>' : ''}${edit ? `<button class="btn sm" id="emEdit">${has ? 'Edit the card' : 'Fill in the card'}</button>` : ''}</p></div>`;
+  }
+  function emergencyForm() {
+    const E = emOf();
+    modal(`<h3>Emergency card</h3><p class="hint">Visible only to the people on this trip. Leave a box empty to hide it.</p>
+      ${EM.map(([k, l]) => `<label class="fld">${l}${k === 'address' || k === 'note' || k === 'numbers' ? `<textarea class="ta" id="em_${k}" rows="2" maxlength="400">${esc(E[k] || '')}</textarea>` : `<input id="em_${k}" maxlength="160" value="${esc(E[k] || '')}"${/phone$/.test(k) ? ' type="tel"' : ''}>`}</label>`).join('')}
+      <div class="row"><button class="btn" type="button" id="emX">Cancel</button><button class="btn primary" type="button" id="emOk">Save</button></div>`, () => {
+      $('emX').onclick = closeModal;
+      $('emOk').onclick = () => { const o = {}; EM.forEach(([k]) => { const v = $('em_' + k).value.trim(); if (v) o[k] = v.slice(0, 400); }); priv.emergency = o; closeModal(); save('priv', 'Emergency card saved'); };
+    });
+  }
+  function taxiCard() {
+    const E = emOf();
+    modal(`<div class="taxi"><p class="tl">Please take me to</p>${E.hotel ? `<p class="th">${esc(E.hotel)}</p>` : ''}${E.address ? `<p class="ta2">${esc(E.address).replace(/\n/g, '<br>')}</p>` : ''}${telOf(E.hotelphone) ? `<p class="tp">${esc(E.hotelphone)}</p>` : ''}</div><div class="row"><button class="btn" type="button" id="txX">Close</button></div>`, () => { $('txX').onclick = closeModal; });
+  }
+  // ---------- currency converter ----------
+  const homeCur = () => { const h = ls.get('tc-home-cur'); return /^(GBP|EUR|USD)$/.test(h || '') ? h : 'GBP'; };
+  function guessCur() {
+    let list = []; try { list = Intl.supportedValuesOf('currency'); } catch (e) { }
+    const m = String(sanePractical(T.practical).currency || '').match(/\b[A-Z]{3}\b/g) || [];
+    return m.find(x => list.includes(x)) || '';
+  }
+  const curOf = () => /^[A-Z]{3}$/.test(T.cur || '') ? T.cur : guessCur();
+  const money = (v, c) => { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: c, maximumFractionDigits: v >= 100 ? 0 : 2 }).format(v); } catch (e) { return (Math.round(v * 100) / 100) + ' ' + c; } };
+  function fxHtml() {
+    const cur = curOf(), home = homeCur(), fx = cur ? (ls.get('tc-fx') || {})[home + '_' + cur] : null;
+    if (!cur) return `<div class="info"><h3>Currency converter</h3><p>${canTrip() ? 'Set the currency of the place (three letters, for example JPY) under Trip ⚙ → Trip details.' : 'The currency of this trip has not been set yet.'}</p></div>`;
+    const quick = fx ? (() => { const mag = Math.pow(10, Math.round(Math.log10(fx.rate))); return [1, 2, 5, 10, 20, 50, 100].map(n => n * mag); })() : [];
+    return `<div class="info fx" id="fxBox"><h3>Currency converter</h3>
+      ${cur === home ? `<p>The place uses your own currency (${esc(home)}).</p>` : `<div class="two"><label class="fld">${esc(cur)}<input id="fxA" inputmode="decimal" autocomplete="off" placeholder="${fx ? esc(String(quick[4])) : ''}"></label><label class="fld">${esc(home)}<input id="fxB" inputmode="decimal" autocomplete="off"></label></div>
+      <p class="hint" id="fxNote">${fx ? `1 ${esc(home)} = ${esc(String(+fx.rate.toPrecision(5)))} ${esc(cur)} · ${fx.by === 'hand' ? 'rate typed by you' : 'rate of ' + esc(shortDate(fx.date))}, kept on this device` : 'No rate saved yet: get today\u2019s rate while you are online, or type one.'}</p>
+      ${fx ? `<p class="fxq">${quick.map(n => `<span><b>${esc(money(n, cur))}</b> ${esc(money(n / fx.rate, home))}</span>`).join('')}</p>` : ''}
+      <p class="linkrow"><button class="btn sm primary" id="fxGet">Get today's rate</button><button class="btn sm" id="fxHand">Type the rate</button></p>`}
+      <p class="linkrow"><label class="hint">Your currency <select id="fxHome">${['GBP', 'EUR', 'USD'].map(c => `<option ${c === home ? 'selected' : ''}>${c}</option>`).join('')}</select></label></p>
+      <p class="asof">Exchange rates: Frankfurter (frankfurter.dev). Reference rates: a card or an exchange office charges a little more.</p></div>`;
+  }
+  function bindFx() {
+    const box = $('fxBox'); if (!box) return;
+    const cur = curOf(), home = homeCur(), key = home + '_' + cur, rate = () => { const f = (ls.get('tc-fx') || {})[key]; return f ? f.rate : 0; };
+    const put = (r, by, date) => { const all = ls.get('tc-fx') || {}; all[key] = { rate: r, by, date: date || TL.todayIso() }; ls.set('tc-fx', all); render(); };
+    const val = e => num(String(e.value).replace(/[^\d.,]/g, ''), NaN), show = v => isFinite(v) ? String(Math.round(v * 100) / 100) : '';
+    if ($('fxA')) { $('fxA').oninput = () => { const r = rate(); $('fxB').value = r ? show(val($('fxA')) / r) : ''; }; $('fxB').oninput = () => { const r = rate(); $('fxA').value = r ? show(val($('fxB')) * r) : ''; }; }
+    if ($('fxGet')) $('fxGet').onclick = async () => {
+      if (!online()) { toast('You need a connection for today\u2019s rate'); return; }
+      try { const r = await fetch('https://api.frankfurter.dev/v2/rate/' + home.toLowerCase() + '/' + cur.toLowerCase()), d = await r.json(); if (!r.ok || !(d.rate > 0)) throw 0; put(+d.rate, 'api', /^\d{4}-\d{2}-\d{2}$/.test(d.date || '') ? d.date : ''); toast('Rate updated'); }
+      catch (e) { toast('No rate found for ' + cur + ': type it by hand'); }
+    };
+    if ($('fxHand')) $('fxHand').onclick = () => {
+      modal(`<h3>Rate typed by hand</h3><label class="fld">How many ${esc(cur)} for 1 ${esc(home)}<input id="fxR" inputmode="decimal" value="${rate() ? esc(String(+rate().toPrecision(5))) : ''}"></label><p class="err" id="fxE" role="alert"></p><div class="row"><button class="btn" type="button" id="fxX">Cancel</button><button class="btn primary" type="button" id="fxOk">Save</button></div>`, () => {
+        $('fxX').onclick = closeModal; $('fxOk').onclick = () => { const r = num($('fxR').value, 0); if (!(r > 0)) { $('fxE').textContent = 'Type a number greater than zero.'; return; } closeModal(); put(r, 'hand'); };
+      });
+    };
+    $('fxHome').onchange = () => { ls.set('tc-home-cur', $('fxHome').value); render(); };
+  }
+  // ---------- use offline ----------
+  function offlineHtml() {
+    const files = canPriv() ? allFiles() : [], seen = ls.get('tripmaps:' + T.id) || {};
+    return `<div class="info" id="offBox"><h3>Use offline</h3>
+      <p>The plan, the guide, the bookings and Good to know are saved on this device and open without a connection. What you change offline is sent when the connection is back.</p>
+      ${files.length && !SH ? `<p id="offFiles">Tickets and documents: checking…</p><p><button class="btn sm primary" id="offSave">Save all ${files.length} on this device</button></p>` : ''}
+      <p><b>Maps.</b> A map stays on this device once you have looked at it. While you are online, open the map of each day: ${DAYS.map(d => `<button class="chip" data-offday="${esc(d.k)}" aria-pressed="${!!seen[d.k]}">${seen[d.k] ? '✓ ' : ''}${esc(d.label)}</button>`).join(' ')}</p>
+      <p class="hint">There is no button to download a whole city: OpenStreetMap, which draws these maps, does not allow apps to fetch them in bulk.</p></div>`;
+  }
+  async function bindOffline() {
+    viewEl.querySelectorAll('[data-offday]').forEach(b => b.onclick = () => { view = 'itin'; curDay = b.dataset.offday; render(); window.scrollTo({ top: 0 }); });
+    const files = allFiles(), note = $('offFiles'); if (!note) return;
+    const count = async () => { let n = 0; for (const f of files) if (await cachedFile(f.path)) n++; if ($('offFiles')) $('offFiles').textContent = `Tickets and documents: ${n} of ${files.length} saved on this device.`; return n; };
+    count();
+    $('offSave').onclick = async () => {
+      $('offSave').disabled = true; try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+      for (const f of files) { if (!(await cachedFile(f.path))) await fetchFile(f); }
+      const n = await count(); toast(n === files.length ? 'All saved on this device' : (files.length - n) + ' could not be saved'); if ($('offSave')) $('offSave').disabled = false;
+    };
+  }
+  // ---------- after the trip ----------
+  const flightLink = b => { const code = x => { const m = /\b([A-Z]{3})\b/.exec(x || ''); return m ? m[1] : ''; }; return `${HOME || '../'}flights/?add=1&date=${encodeURIComponent(b.date || '')}&airline=${encodeURIComponent(b.title || '')}&from=${code(b.from)}&to=${code(b.to)}`; };
+  function wrapUp() {
+    const last = DAYS[DAYS.length - 1]; if (!canTrip() || !last || !last.date || TL.todayIso() <= last.date || T.wrapped) return '';
+    const all = DAYS.flatMap(d => dayIds(d)), dn = all.filter(id => done[id] === 'done').length, tot = DAYS.reduce((a, d) => a + dayLegs(d).tot, 0);
+    const fl = canPriv() && Array.isArray(priv.bookings) ? priv.bookings.filter(b => b.type === 'volo') : [];
+    return `<div class="info wrapup"><h3>${esc(T.title || 'The trip')} is over</h3>
+      <p>${DAYS.length} ${DAYS.length === 1 ? 'day' : 'days'}, ${all.length} stops in the plan${dn ? ', ' + dn + ' ticked off on this device' : ''}${tot > 0 ? ', about ' + fmtKm(tot) + ' ' + MOVE : ''}.</p>
+      <p class="linkrow">${T.dest ? `<button class="btn sm primary" id="wuVisited">Mark ${esc(T.dest)} as visited in Plan</button>` : ''}${fl.map(b => `<a class="btn sm" href="${esc(flightLink(b))}">Log the flight${b.title ? ' ' + esc(b.title) : ''}${b.date ? ', ' + esc(shortDate(b.date)) : ''}</a>`).join('')}${T.archived ? '' : '<button class="btn sm" id="wuArch">Archive the trip</button>'}<button class="btn sm" id="wuHide">Hide this</button></p>
+      ${T.dest ? '' : '<p class="hint">To mark the place as visited in Plan from here, add its three-letter code under Trip ⚙ → Trip details.</p>'}</div>`;
+  }
+  async function markVisited() {
+    if (!sb || !online()) { toast('You need a connection'); return; }
+    try {
+      const g = await sb.from('user_data').select('plan').maybeSingle(); if (g.error) throw 0;
+      const st = g.data && g.data.plan && typeof g.data.plan === 'object' ? g.data.plan : {}; st.f = Object.assign({}, st.f, { [T.dest]: 'v' });
+      const r = await sb.from('user_data').update({ plan: st, updated_at: new Date().toISOString() }).eq('user_id', uid); if (r.error) throw 0;
+      const fl = ls.get('srp-flags'); if (fl && typeof fl === 'object') { if (fl.f && typeof fl.f === 'object') fl.f[T.dest] = 'v'; else fl[T.dest] = 'v'; ls.set('srp-flags', fl); }
+      toast(T.dest + ' marked as visited in Plan');
+    } catch (e) { toast('Could not update Plan'); }
+  }
+  // ---------- sharing this trip by link ----------
+  let share, sharePeople = [];   // share: undefined = not asked yet, null = no link, else the link
+  const shareUrl = t => rootUrl() + '?share=' + t;
+  async function loadShare() {
+    if (!synced) return;
+    try {
+      const { data, error } = await sb.from('shares').select('id, token, can_edit, with_bookings').eq('trip_id', T.id).maybeSingle();
+      if (error) { share = null; return; }
+      share = data || null; sharePeople = [];
+      if (share) { const p = await sb.rpc('share_people', { p_id: share.id }); if (!p.error && Array.isArray(p.data)) sharePeople = p.data; }
+      if (view === 'set' && $('modal').hidden) render();
+    } catch (x) { }
+  }
+  function shareHtml() {
+    if (share === undefined) return `<div class="info"><h3>Share this trip</h3><p class="hint">${synced ? 'Loading…' : 'Sharing needs a connection.'}</p></div>`;
+    if (!share) return `<div class="info"><h3>Plan this trip together</h3><p>Create a link and send it to the people you travel with. Whoever opens it, signed in to their own account, finds this trip under "Shared with you" and can add places and change the plan with you. You can make the link view-only afterwards.</p><p><button class="btn sm primary" id="shMake">Create a link</button></p></div>`;
+    const url = shareUrl(share.token);
+    return `<div class="info"><h3>Plan this trip together</h3>
+      <label class="fld">The link to send<input readonly id="shUrl" value="${esc(url)}"></label>
+      <p class="linkrow"><button class="btn sm primary" id="shCopy">Copy the link</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent((T.title || 'Trip') + ': ' + url)}" target="_blank" rel="noopener">Send on WhatsApp ↗</a></p>
+      <label class="chk"><input type="checkbox" id="shEdit" ${share.can_edit ? 'checked' : ''}> People with the link can change the plan and the places</label>
+      <label class="chk"><input type="checkbox" id="shBook" ${share.with_bookings ? 'checked' : ''}> They also see the bookings, the notes, the emergency card and the tickets</label>
+      <p><b>Opened by</b></p>${sharePeople.length ? sharePeople.map(p => `<p class="frow2"><span class="who" style="background:${/^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#566579'}"></span>${esc(p.name)} <button class="linkbtn" data-shrm="${esc(p.user_id)}">Remove</button></p>`).join('') : '<p class="hint">Nobody yet.</p>'}
+      <p class="linkrow"><button class="btn sm" id="shReset">Replace the link</button><button class="btn sm" id="shStop">Stop sharing</button></p>
+      <p class="hint">A link can be passed on, so this list shows everyone who used it. Replacing the link makes the old one stop working; people already on the list stay until you remove them.</p></div>`;
+  }
+  function bindShare() {
+    const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; }, need = () => { if (!synced || !online()) { toast('You need a connection'); return false; } return true; };
+    if (share === undefined && synced) loadShare();
+    const set = async (edit, book) => { if (!need()) return; const { data, error } = await sb.rpc('share_save', { p_kind: 'trip', p_trip: T.id, p_can_edit: edit, p_with_bookings: book }); if (error || !data) { toast('That did not work'); return; } share = data; render(); };
+    on('shMake', () => set(true, false));   // a trip is planned together: a new link lets people change the plan and the places
+    on('shCopy', () => copyText(shareUrl(share.token), $('shUrl')));
+    if ($('shEdit')) $('shEdit').onchange = () => set($('shEdit').checked, null);
+    if ($('shBook')) $('shBook').onchange = () => set(null, $('shBook').checked);
+    on('shReset', async () => { if (!need() || !confirm('Replace the link? The old one stops working. People who already opened it keep their access.')) return; const { data, error } = await sb.rpc('share_reset', { p_id: share.id }); if (error || !data) { toast('That did not work'); return; } share.token = data; toast('New link ready'); render(); });
+    on('shStop', async () => { if (!need() || !confirm('Stop sharing this trip? Everyone who opened the link loses access.')) return; const { error } = await sb.rpc('share_stop', { p_id: share.id }); if (error) { toast('That did not work'); return; } share = null; sharePeople = []; toast('No longer shared'); render(); });
+    viewEl.querySelectorAll('[data-shrm]').forEach(b => b.onclick = async () => { if (!need() || !confirm('Remove this person from the trip?')) return; const { error } = await sb.rpc('share_remove', { p_id: share.id, p_user: b.dataset.shrm }); if (error) { toast('That did not work'); return; } sharePeople = sharePeople.filter(p => p.user_id !== b.dataset.shrm); toast('Removed'); render(); });
+  }
+  async function leaveTrip() {
+    if (!synced || !online()) { toast('You need a connection'); return; }
+    if (!confirm('Leave this trip? It disappears from your list; the link you were sent opens it again.')) return;
+    const { error } = await sb.rpc('share_remove', { p_id: ACC.share, p_user: uid }); if (error) { toast('That did not work'); return; }
+    ['tripdata:', 'tripplan:', 'trippriv:', 'triprole:'].forEach(k => ls.del(k + T.id)); ls.del('triplist'); location.href = './';
+  }
+  // ---------- the extra parts of the Trip tab ----------
+  function settingsExtra() {
+    const zone = TL.validZone(T.tz) ? T.tz : '';
+    return `<div class="info"><h3>Trip details</h3><p>${esc(T.city || '')}${T.dates ? ' · ' + esc(T.dates) : ''} · ${DAYS.length} ${DAYS.length === 1 ? 'day' : 'days'} · texts in ${esc(T.lang || 'English')} · ${zone ? 'time zone ' + esc(zone) : 'times shown in this phone\u2019s time zone'}${curOf() ? ' · currency ' + esc(curOf()) : ''}</p>
+      <p class="linkrow"><button class="btn sm primary" id="sTrip">Change dates and details</button><button class="btn sm" id="sCats">Categories</button></p>
+      <p class="hint">To change one day (title, notes, rain plan, colour, start time), open the day in Itinerary and press Edit day.</p></div>`;
+  }
+  function bindExtra() {
+    const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
+    on('sTrip', tripForm); on('sCats', catsForm);
+  }
+
   // ---------- events ----------
   function bind() {
     const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
@@ -1132,9 +1611,27 @@ function start(T, SH) {
     on('exWord', () => exportWord($('exPriv').checked)); on('exPdf', () => exportPdf($('exPriv').checked));
     viewEl.querySelectorAll('[data-ck]').forEach(b => b.onchange = () => setChecklist(saneChecklist(T.checklist).map(x => x.id === b.dataset.ck ? Object.assign({}, x, { done: b.checked }) : x)));
     viewEl.querySelectorAll('[data-ckdel]').forEach(b => b.onclick = () => setChecklist(saneChecklist(T.checklist).filter(x => x.id !== b.dataset.ckdel), 'Removed'));
-    on('ckAdd', () => { const t = $('ckNew').value.trim(); if (!t) return; const l = saneChecklist(T.checklist); if (l.length >= 40) { toast('The list is full'); return; } l.push({ id: 'c' + Date.now().toString(36).slice(-8), text: t, done: false }); setChecklist(l, 'Added'); });
+    on('ckAdd', () => ckForm(null));
+    viewEl.querySelectorAll('[data-ckedit]').forEach(b => b.onclick = () => ckForm(saneChecklist(T.checklist).find(x => x.id === b.dataset.ckedit)));
     on('ckReset', () => { if (!confirm('Replace the list with the ten standard steps, all not done?')) return; setChecklist(saneChecklist(null), 'Standard list restored'); });
     on('useDraft', () => { plan = draftPlan(); save('plan', planCount() ? 'Draft itinerary added' : 'Nothing to suggest yet'); });
+    // version 2
+    on('arrOn', () => { arrange = true; render(); }); on('arrOff', () => { arrange = false; render(); }); on('evenOut', evenOut);
+    on('dayEdit', () => dayForm(DAYS.find(d => d.k === curDay))); on('dayOpt', () => optDay(DAYS.find(d => d.k === curDay)));
+    on('nowLoc', () => locate(render)); on('nearBtn', () => { if (nearOn) { nearOn = false; render(); } else locate(() => { nearOn = true; render(); }); });
+    viewEl.querySelectorAll('[data-nowdone]').forEach(b => b.onclick = () => { setDone(b.dataset.nowdone, 'done'); toast('Done'); });
+    viewEl.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy));
+    viewEl.querySelectorAll('[data-file]').forEach(b => b.onclick = () => openFile(b.dataset.file));
+    on('emEdit', emergencyForm); on('emTaxi', taxiCard);
+    on('leaveTrip', leaveTrip);
+    on('wuVisited', markVisited); on('wuHide', () => { T.wrapped = true; save('trip'); }); on('wuArch', () => { T.archived = true; T.wrapped = true; ls.del('triplist'); save('trip', 'Trip archived'); });
+    if (view === 'info') bindFx();
+    if (window.Sortable) {
+      const S2 = window.Sortable, base = { handle: '.grip', animation: 150, forceFallback: true, fallbackTolerance: 4 };
+      viewEl.querySelectorAll('.alist').forEach(l => S2.create(l, Object.assign({ group: 'board', draggable: '.arow', onEnd: () => readLists('.alist', '.arow') }, base)));
+      viewEl.querySelectorAll('.list[data-day]').forEach(l => S2.create(l, Object.assign({ group: 'day', draggable: '.card', onEnd: () => readLists('.list[data-day]', '.card') }, base)));
+      const ck = $('ckList'); if (ck && canTrip()) S2.create(ck, Object.assign({ draggable: 'li', onEnd: () => { const l = saneChecklist(T.checklist), order = [...ck.querySelectorAll('li')].map(x => x.dataset.id); setChecklist(order.map(id => l.find(x => x.id === id)).filter(Boolean)); } }, base));
+    }
     viewEl.querySelectorAll('.ovc').forEach(b => b.onclick = () => { curDay = b.dataset.day; render(); window.scrollTo({ top: 0 }); });
     viewEl.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { curDay = b.dataset.pick; render(); });
     viewEl.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { view = b.dataset.goto; render(); window.scrollTo({ top: 0 }); });
@@ -1148,6 +1645,7 @@ function start(T, SH) {
       if (act === 'more') { open.has(id) ? open.delete(id) : open.add(id); const y = window.scrollY; render(); window.scrollTo({ top: y }); }
       else if (act === 'guide') { view = 'guide'; gopen.add(id); render(); const el = viewEl.querySelector(`.gstop[data-id="${id}"]`); if (el) el.scrollIntoView({ block: 'start' }); }
       else if (act === 'edit') placeForm(BY[id]);
+      else if (act === 'done' || act === 'skip') setDone(id, done[id] === act ? '' : act);
       else if (act === 'add' || act === 'move') openSheet(id);
       else if (act === 'rm') { plan.days[w.day][w.slot].splice(w.i, 1); save('plan', 'Removed'); }
       else if (act === 'up' || act === 'down') { const a = plan.days[w.day][w.slot], j = act === 'up' ? w.i - 1 : w.i + 1; if (j < 0 || j >= a.length) return;[a[w.i], a[j]] = [a[j], a[w.i]]; save('plan'); }
@@ -1174,14 +1672,25 @@ function start(T, SH) {
   DOCS.trip = { cache: 'tripdata:' + T.id, table: 'trips', idcol: 'id', col: 'data', updateOnly: true, get: () => T, put: putTrip };
   const dkey = n => 'tripdirty:' + n + ':' + T.id, busy = {}, again = {};
   const anyDirty = () => Object.keys(DOCS).some(n => ls.get(dkey(n)));
-  tripStatus = () => SH ? (anyDirty() ? '↻ Changes waiting to be sent' : 'Shared trip guide · your changes are saved for everyone')
-    : checked && uid && !member ? '○ No access to this trip' : anyDirty() ? '↻ Changes waiting to be sent' : synced ? '● Synced' : '○ Not synced';
+  tripStatus = () => checked && uid && !member ? '○ No access to this trip' : anyDirty() ? '↻ Changes waiting to be sent' : synced ? '● Saved to your account' : '○ Not saved to your account yet';
   function save(n, msg) {
-    if (!SH || n === 'plan') ls.set(DOCS[n].cache, DOCS[n].get());
+    if (ACC.role === 'view' || (ACC.role === 'edit' && n === 'priv')) { render(); return; }   // nothing of theirs to save
+    ls.set(DOCS[n].cache, DOCS[n].get());
     render(); if (msg) toast(msg);
-    if (SH) { if (n !== 'priv') pushShare(n); } else if (uid || assumed) push(n);
+    if (uid || assumed) push(n);
+  }
+  // A person given "edit" saves the places through a function of the database that touches nothing else in the trip.
+  async function pushCatalog() {
+    if (!synced || !online()) { ls.set(dkey('trip'), 1); renderAcct(); return; }
+    if (busy.trip) { again.trip = true; return; }
+    busy.trip = true; let ok = false;
+    try { const { data, error } = await sb.rpc('trip_save_catalog', { p_trip: T.id, new_catalog: T.catalog }); ok = !error && data === true; if (!ok) toast('Could not save: this trip may no longer be shared with you to edit'); } catch (x) { }
+    busy.trip = false; if (ok) ls.del(dkey('trip')); else ls.set(dkey('trip'), 1);
+    if (again.trip) { again.trip = false; pushCatalog(); }
+    renderAcct();
   }
   async function push(n) {
+    if (ACC.role !== 'owner') { if (n === 'trip' && ACC.role === 'edit') return pushCatalog(); if (n !== 'plan' || ACC.role !== 'edit') return; }
     const d = DOCS[n];
     if (!synced || !online()) { ls.set(dkey(n), 1); renderAcct(); return; }
     if (busy[n]) { again[n] = true; return; }
@@ -1201,24 +1710,27 @@ function start(T, SH) {
       const { data, error } = await sb.from(d.table).select(d.col).eq(d.idcol, T.id).maybeSingle();
       if (error || busy[n] || ls.get(dkey(n))) return false;
       if (data && data[d.col] != null) { if (JSON.stringify(data[d.col]) !== JSON.stringify(d.get())) { d.put(data[d.col]); ls.set(d.cache, d.get()); return true; } }
-      else if (n === 'plan' && planCount() > 0) push('plan');
+      else if (n === 'plan' && planCount() > 0 && canEdit()) push('plan');
     } catch (e) { }
     return false;
   }
   async function syncAll() {
-    if (SH) return syncShare();
     if (!synced || !online()) return; let ch = false;
     for (const n of ['trip', 'plan', 'priv']) { if (!DOCS[n]) continue; if (ls.get(dkey(n))) await push(n); else if (await pull(n)) ch = true; }
     if (ch && $('modal').hidden) render(); else renderAcct();
   }
   async function startSync() {
-    if (SH) return syncShare();
     if (!sb || !uid || synced) return;
     try {
       await adminReady; if (!adminSure && online()) await checkAdmin(); checked = adminSure;
       if (!admin) { if (adminSure) { member = false; priv = {}; ls.del('trippriv:' + T.id); applyPriv(); render(); } return; }
       member = true; if (!adminSure) { render(); return; }   // no connection: work from the copy on this device, sync later
       synced = true;
+      if (ACC.role !== 'owner') {   // a shared trip: what I may do can change, and the trip can stop being shared
+        const row = await sb.from('trips').select('owner').eq('id', T.id).maybeSingle();
+        if (!row.error && !row.data) { ['tripdata:', 'tripplan:', 'trippriv:', 'triprole:'].forEach(k => ls.del(k + T.id)); ls.del('triplist'); toast('This trip is no longer shared with you'); setTimeout(() => { location.href = './'; }, 1500); return; }
+        if (row.data) { const a = await accessOf(T.id, row.data.owner); if (JSON.stringify(a) !== JSON.stringify(ACC)) { Object.assign(ACC, a); ls.set('triprole:' + T.id, ACC); if (!ACC.bookings) { priv = {}; ls.del('trippriv:' + T.id); applyPriv(); } crumb(); if ($('modal').hidden) render(); } }
+      }
       await syncAll();
       channel = sb.channel('plan:' + T.id).on('postgres_changes', { event: '*', schema: 'public', table: 'trip_plans', filter: 'trip_id=eq.' + T.id }, payload => {
         const n = payload.new; if (!n || !n.days || n.client_id === CID || busy.plan || ls.get(dkey('plan'))) return;
@@ -1227,40 +1739,11 @@ function start(T, SH) {
       render();
     } catch (e) { }
   }
-  // Travel companions: everything goes through server functions that check the personal link and its password.
-  async function pushShare(n) {
-    if (!sb || !online()) { ls.set(dkey(n), 1); renderAcct(); return; }
-    if (busy[n]) { again[n] = true; return; }
-    busy[n] = true; let ok = false;
-    try {
-      const base = { p_token: SH.token, p_pass: SH.pass, p_trip: T.id };
-      const { data, error } = n === 'trip' ? await sb.rpc('companion_save_catalog', Object.assign(base, { new_catalog: T.catalog })) : await sb.rpc('companion_save_plan', Object.assign(base, { new_days: plan.days }));
-      ok = !error && data === true; if (!ok) toast(error ? 'Could not save (' + (error.code || 'error') + ')' : 'This link no longer works');
-    } catch (x) { }
-    busy[n] = false; if (ok) ls.del(dkey(n)); else ls.set(dkey(n), 1);
-    if (again[n]) { again[n] = false; pushShare(n); }
-    renderAcct();
-  }
-  async function syncShare() {
-    if (!sb || !online() || busy.plan || busy.trip) return;
-    for (const n of ['trip', 'plan']) if (ls.get(dkey(n))) await pushShare(n);
-    if (anyDirty()) return;
-    try {
-      const { data, error } = await sb.rpc('companion_trip', { p_token: SH.token, p_pass: SH.pass, p_trip: T.id });
-      if (error || !data || !data.trip || busy.plan || busy.trip || anyDirty()) return;
-      ls.set('comp:' + SH.token + ':' + T.id, data);
-      const before = JSON.stringify([T, priv, plan.days]);
-      putTrip(data.trip); priv = data.private || {}; applyPriv();
-      if (data.days) { plan = normalize({ days: data.days }); ls.set(DOCS.plan.cache, plan.days); }
-      if (before !== JSON.stringify([T, priv, plan.days]) && $('modal').hidden && sheet.hidden) render();
-    } catch (x) { }
-  }
   window.addEventListener('online', () => { Promise.resolve(startSync()).then(syncAll); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAll(); });
   authListeners.push(startSync);
   render();
-  if (SH) ['trip', 'plan'].forEach(n => { if (ls.get(dkey(n))) pushShare(n); });
-  else authReady.then(() => { render(); startSync(); });
+  authReady.then(() => { render(); startSync(); });
 }
 
 // Start only now, when everything above is defined (a trip saved on the device opens at once).
