@@ -144,13 +144,20 @@
       siteNote();
     }, function(){ siteState = 'offline'; siteNote(); });
   }
+  // For the admin, the line about what is listed and the dates of the figures sit under Manage country data;
+  // for everyone else they stay under the list.
+  function placeSummary(){
+    var host = ADMIN ? el('mg-info') : null, s = el('summary'), f = el('fresh'), home = el('friends');
+    if(host){ if(s.parentNode !== host){ host.appendChild(s); host.appendChild(f); } }
+    else if(s.parentNode !== home.parentNode){ home.parentNode.insertBefore(s, home); home.parentNode.insertBefore(f, home); }
+  }
   function stamp(s){ var m = /^(\d{4})-(\d{2})/.exec(s || ''); return m ? MON3[+m[2] - 1] + ' ' + m[1] : 'date not set'; }
   function renderFresh(){
     var R = SITE.routes || {}, C = (SITE.countries || {}).dates || {}, items = [['routes', R.checked || SNAP.routes]];
     if(window.TripCompass) items.push(['safety', C.safety || SNAP.safety], ['UK no-travel list', C.nogo || SNAP.nogo], ['costs', C.cost || SNAP.cost]);
     var old = items.filter(function(it){ return TCLib.isStale(it[1], 6); }).map(function(it){ return it[0]; });
     el('fresh').innerHTML = 'Figures checked: ' + items.map(function(it){ return '<span' + (TCLib.isStale(it[1], 6) ? ' class="stale"' : '') + '>' + esc(it[0] + ' ' + stamp(it[1])) + '</span>'; }).join(', ')
-      + '. Air Passenger Duty at 2026/27 rates.' + (old.length ? ' <b class="stale">More than six months old: ' + esc(old.join(', ')) + '.</b>' + (ADMIN ? ' Check the sources and update them under Manage, below the list.' : '') : '');
+      + '. Air Passenger Duty at 2026/27 rates.' + (old.length ? ' <b class="stale">More than six months old: ' + esc(old.join(', ')) + '.</b>' + (ADMIN ? ' Check the sources and update them here.' : '') : '');
   }
   function seasonHtml(d){
     var r = TCLib.monthRanges(d.mo, MON3), bits = [];
@@ -283,61 +290,9 @@
     };
   }
 
-  // ---------- year planner ----------
-  function tourismAt(d, m){
-    var tc = window.TripCompass; if(!tc || !tc.tourismScore) return null;
-    var a = tc.tourismScore(cname(d), m, 'sight'), b = tc.tourismScore(cname(d), m, 'beach');
-    return a == null ? b : b == null ? a : Math.max(a, b);
-  }
-  function scoreAt(d, m){ var t = tourismAt(d, m), w = wx(d, m); return Math.round(t == null ? 6.5 * d.b + 7 * w : 5.5 * d.b + 6 * w + 1.5 * t); }
-  function shortRange(start, nights){
-    var a = TCLib.parseIso(start), b = TCLib.parseIso(TCLib.addDays(start, nights)); if(!a || !b) return '';
-    return a.getUTCDate() + (a.getUTCMonth() === b.getUTCMonth() ? '' : ' ' + MON3[a.getUTCMonth()]) + '–' + b.getUTCDate() + ' ' + MON3[b.getUTCMonth()];
-  }
-  function renderYear(){
-    if(GUEST || PLACES){ el('yearplan').hidden = true; return; }
-    el('yearplan').hidden = false;
-    var Y = SITE.year && typeof SITE.year === 'object' ? SITE.year : {}, trips = Array.isArray(Y.trips) ? Y.trips.filter(function(t){ return t && TCLib.parseIso(t.start); }) : [];
-    var thisYear = new Date().getFullYear(), year = +Y.year >= thisYear - 1 && +Y.year <= thisYear + 3 ? +Y.year : thisYear, allow = Math.round(numIn(Y.allow, 0, 80, 25));
-    var mine = trips.filter(function(t){ return +String(t.start).slice(0, 4) === year; }).sort(function(a, b){ return String(a.start).localeCompare(String(b.start)); });
-    var used = mine.reduce(function(a, t){ return a + (+t.leave || 0); }, 0), wish = D.filter(function(d){ return status(d) === 'w'; });
-    el('yp-sum').textContent = 'Year planner: ' + mine.length + (mine.length === 1 ? ' trip' : ' trips') + ' in ' + year + ', ' + (allow - used) + ' of ' + allow + ' leave days left';
-    var put = function(msg){ SITE.year = {year:year, allow:allow, trips:trips}; renderYear(); sitePush('year', msg); };
-    var h = '<div class="mrow">' + mf('Year', '<select id="yp-year">' + [thisYear, thisYear + 1, thisYear + 2].map(function(y){ return opt(y, y, year); }).join('') + '</select>')
-      + mf('Leave days a year', '<input id="yp-allow" type="number" min="0" max="80" value="' + allow + '">')
-      + '<p class="ypleft"><b>' + (allow - used) + '</b> of ' + allow + ' leave days left' + (allow - used < 0 ? ': over by ' + (used - allow) : '') + '</p></div>'
-      + (wish.length ? '' : '<p>Put places on your wishlist and the best ones for each month appear here.</p>')
-      + '<div class="ypgrid">' + MON3.map(function(mn, m){
-        var best = wish.filter(function(d){ return TCLib.fliesIn(d.mo, m) && wx(d, m) >= 4; }).sort(function(a, b){ return scoreAt(b, m) - scoreAt(a, m); }).slice(0, 3);
-        var here = mine.filter(function(t){ return +String(t.start).slice(5, 7) === m + 1; });
-        return '<div class="ypm' + (here.length ? ' has' : '') + '"><h4>' + MONTHS[m] + '</h4>'
-          + here.map(function(t){ var d = KNOWN[t.code]; return '<div class="yptrip"><b>' + esc(d ? d.n : t.code) + '</b><span>' + esc(shortRange(t.start, t.nights)) + ', ' + t.nights + (t.nights === 1 ? ' night' : ' nights') + '</span>'
-            + '<label>Leave days <input type="number" min="0" max="60" value="' + (+t.leave || 0) + '" data-leave="' + esc(t.id) + '"></label>'
-            + '<span class="acts">' + (d ? '<a class="x" href="guide/?new=1&amp;name=' + encodeURIComponent(d.n) + '&amp;city=' + encodeURIComponent(d.n + ', ' + d.co) + '&amp;days=' + Math.min(45, t.nights + 1) + '&amp;start=' + esc(t.start) + '&amp;dest=' + d.i + '">Create travel guide</a>' : '')
-            + '<button type="button" class="x" data-yprm="' + esc(t.id) + '">Remove</button></span></div>'; }).join('')
-          + (best.length ? '<p class="yppick">Good now: ' + best.map(function(d){ return '<button type="button" class="x" data-ypc="' + d.i + '" data-ypm="' + m + '">' + esc(d.n) + '</button>'; }).join(' ') + '</p>' : (here.length ? '' : '<p class="yppick none">No wishlist place is at its best.</p>'))
-          + '</div>'; }).join('') + '</div>'
-      + '<div class="mform ypadd">' + mf('Pencil in a trip to', '<select id="yp-code"><option value="">Choose…</option>' + wish.concat(D.filter(function(d){ return status(d) !== 'w'; })).map(function(d){ return opt(d.i, d.n + (status(d) === 'w' ? ' ★' : ''), ''); }).join('') + '</select>')
-      + mf('Leaving on', '<input type="date" id="yp-start">') + mf('Nights', '<input type="number" id="yp-nights" min="1" max="30" value="' + state.nights + '">')
-      + '<button type="button" class="btn" id="yp-add">Add to the year</button></div><p id="yp-msg" role="alert"></p>'
-      + '<p>Leave days are counted Monday to Friday, from the day you leave to the day you come back. Bank holidays are not taken off: change the number on a trip where it differs.</p>';
-    var body = el('yp-body'); body.innerHTML = h;
-    el('yp-year').onchange = function(){ year = +this.value; put(); };
-    el('yp-allow').onchange = function(){ allow = Math.round(numIn(this.value, 0, 80, 25)); put(); };
-    Array.prototype.forEach.call(body.querySelectorAll('[data-ypc]'), function(b){ b.onclick = function(){
-      el('yp-code').value = b.getAttribute('data-ypc'); var m = +b.getAttribute('data-ypm');
-      if(!el('yp-start').value || +el('yp-start').value.slice(5, 7) !== m + 1) el('yp-start').value = year + '-' + String(m + 1).padStart(2, '0') + '-01';
-      el('yp-start').focus();
-    }; });
-    Array.prototype.forEach.call(body.querySelectorAll('[data-yprm]'), function(b){ b.onclick = function(){ trips = trips.filter(function(t){ return t.id !== b.getAttribute('data-yprm'); }); put('Removed.'); }; });
-    Array.prototype.forEach.call(body.querySelectorAll('[data-leave]'), function(x){ x.onchange = function(){ trips.forEach(function(t){ if(t.id === x.getAttribute('data-leave')) t.leave = Math.round(numIn(x.value, 0, 60, 0)); }); put(); }; });
-    el('yp-add').onclick = function(){
-      var c = el('yp-code').value, st = el('yp-start').value, n = Math.round(numIn(el('yp-nights').value, 1, 30, 0)), msg = el('yp-msg');
-      if(!KNOWN[c] || !TCLib.parseIso(st) || !n){ msg.textContent = 'Choose a place, the day you leave and the number of nights.'; return; }
-      year = +st.slice(0, 4) >= thisYear - 1 && +st.slice(0, 4) <= thisYear + 3 ? +st.slice(0, 4) : year;
-      trips.push({id:Date.now().toString(36), code:c, start:st, nights:n, leave:TCLib.leaveDays(st, n)}); put(KNOWN[c].n + ' added.');
-    };
-  }
+  // The year planner was taken out of the page on 15 December 2026. What a person had saved in it stays in their
+  // account (user_data.year): nothing is deleted, and nothing here reads or changes it any more.
+  function renderYear(){}
   siteCached(); applySite();
 
   function load(key){ try{ var v = localStorage.getItem(key); return v ? JSON.parse(v) : null; }catch(e){ return null; } }
@@ -552,7 +507,7 @@
     if(v.filtered) txt += ' ' + v.filtered + ' hidden by the safety and cost filters.';
     if(v.offseason) txt += ' ' + v.offseason + ' hidden because the route does not fly in ' + MONTHS[state.month] + '.';
     if(GUEST) txt = txt.replace(' with wishlist places lifted', '');
-    document.getElementById('summary').innerHTML = txt;
+    document.getElementById('summary').innerHTML = txt; placeSummary();
     el('wanted').hidden = true;   // what other people chose is shown as stars on each destination
     list.innerHTML = shown ? v.rows.map(rowHtml).join('') : '<li class="empty">Nothing matches these filters. Try Show all, or a longer flight time.</li>';
     renderFriends(); renderBucket(); renderBackup(); renderFresh();

@@ -89,6 +89,7 @@ async function load() {
     flights = data || [];
     const vc = await sb.from('visited_countries').select('code');
     visitedOk = !vc.error; visited = new Set((vc.data || []).map(r => r.code).filter(c => countries().by[c]));
+    try { const ud = await sb.from('user_data').select('bucket'); goal = goalCodes(!ud.error && ud.data && ud.data[0] ? ud.data[0].bucket : null); } catch (e) { goal = new Set(); }   // your own row only: the database decides that
     loaded = true; render(); prefill();
   } catch (e) { $('view').innerHTML = '<div class="warnbox">Could not reach the database. The flight log needs a connection.</div>'; renderAcct(); }
 }
@@ -265,6 +266,18 @@ function countries() {
   if (!CL) { CL = { list: [], by: {} }; String(window.COUNTRIES || '').split('\n').forEach(l => { const p = l.split('|'); if (p.length === 3 && /^[A-Z]{2}$/.test(p[0])) { const c = { code: p[0], name: p[1], cont: p[2] }; CL.list.push(c); CL.by[c.code] = c; } }); }
   return CL;
 }
+// The target: the countries of your bucket list entries that are not done yet (Explore, My bucket list). A country
+// comes from an entry's country and from the places on it; an entry that only names a city is not counted here.
+let goal = new Set();
+function goalCodes(bucket) {
+  const W = window.TCWorld, C = countries(), out = new Set(); if (!W) return out;
+  (Array.isArray(bucket) ? bucket : []).slice(0, 200).forEach(x => {
+    if (!x || x.done === true) return;
+    [x.country].concat((Array.isArray(x.stops) ? x.stops.slice(0, 19) : []).map(s => s && s.country)).forEach(n => { const c = typeof n === 'string' ? W.codeOf(n) : ''; if (c && C.by[c]) out.add(c); });
+  });
+  return out;
+}
+const toGo = () => { const C = countries(); return [...goal].filter(c => !visited.has(c)).sort((a, b) => C.by[a].name.localeCompare(C.by[b].name)); };
 // Countries your flights started or ended in that are not ticked yet: offered as a suggestion only.
 function suggested() {
   const A = airports(), C = countries(), hide = new Set(Array.isArray(lsGet('cc-hide')) ? lsGet('cc-hide') : []), out = new Set();
@@ -280,9 +293,10 @@ function countryLists() {
 }
 function renderCountries() {
   if (!visitedOk) return '<div class="warnbox">The database is not up to date, so countries cannot be saved yet: see "Updating" in WEBAPP.md.</div>';
-  const C = countries(), sg = suggested();
+  const C = countries(), sg = suggested(), tg = toGo();
   return `<p class="linkrow"><button class="btn primary" id="shareCard">Share card</button></p>
-    <div class="kpis"><div class="kpi"><b id="ccCount">${visited.size}</b><span>${visited.size === 1 ? 'country' : 'countries'} visited</span></div></div>
+    <div class="kpis"><div class="kpi"><b id="ccCount">${visited.size}${tg.length ? ' / ' + (visited.size + tg.length) : ''}</b><span>${tg.length ? 'countries visited vs. target' : (visited.size === 1 ? 'country' : 'countries') + ' visited'}</span></div>${tg.length ? `<div class="kpi"><b id="ccToGo">${tg.length}</b><span>still to go, from your bucket list</span></div>` : ''}</div>
+    ${tg.length ? `<p class="note" id="ccGoal">Your target is the countries you have visited plus those on your bucket list. Still to go: ${esc(tg.map(c => C.by[c].name).join(', '))}. They are shaded on the map.</p>` : ''}
     ${sg.length ? `<div class="info" id="ccSugg"><h3>From your flights</h3><p>Your flights started or ended in ${sg.length === 1 ? 'a country that is' : sg.length + ' countries that are'} not ticked: ${esc(sg.map(c => C.by[c].name).join(', '))}.</p><p class="linkrow"><button class="btn sm primary" id="ccAll">Add ${sg.length === 1 ? 'it' : 'them all'}</button><button class="btn sm" id="ccHide">Do not suggest these</button></p></div>` : ''}
     <div class="mapbox"><div id="ccmap" class="lmap world ccmap" role="img" aria-label="World map: the countries you have visited are filled in"></div></div>
     <p class="note">Tap a country on the map to tick or untick it. Small countries are easier to find in the list below.</p>
@@ -300,10 +314,10 @@ function mountCountries() {
     lmap = L.map(el, { minZoom: 0, maxZoom: 6, zoomSnap: 0.25, attributionControl: false, maxBounds: [[-85, -200], [85, 200]], worldCopyJump: false });
     const layer = L.geoJSON(W.geojson(), {
       filter: f => f.properties.name !== 'Antarctica',
-      style: f => ({ className: 'cshape' + (f.properties.code ? '' : ' nocode') + (visited.has(f.properties.code) ? ' on' : ''), weight: 0.6 }),
+      style: f => ({ className: 'cshape' + (f.properties.code ? '' : ' nocode') + (visited.has(f.properties.code) ? ' on' : goal.has(f.properties.code) ? ' goal' : ''), weight: 0.6 }),
       onEachFeature: (f, lyr) => {
         const code = f.properties.code, name = code && C.by[code] ? C.by[code].name : f.properties.name, tip = document.createElement('span');
-        tip.textContent = name + (code ? (visited.has(code) ? ': visited' : '') : ': not in the list');
+        tip.textContent = name + (code ? (visited.has(code) ? ': visited' : goal.has(code) ? ': on your bucket list' : '') : ': not in the list');
         lyr.bindTooltip(tip, { sticky: true });
         if (code && C.by[code]) lyr.on('click', () => { ccView = { c: lmap.getCenter(), z: lmap.getZoom() }; setVisited([code], !visited.has(code)); });
       }

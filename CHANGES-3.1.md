@@ -132,3 +132,42 @@ Flights in the dark theme. No console errors.
 **Not run: any of the three test suites.** The machine this was built on could not run Node. `lib.test.js` and
 `world.test.js` have new cases and `smoke.js` was changed to match Places and My list; all three must be run, and
 fixed where they fail, before this goes live. Nothing has met the real database, a real phone or Safari.
+
+### Later on 14 December 2026 (version 3.1.2)
+
+- **Countries visited vs. target** (Flights, Countries). When the bucket list has countries that are not ticked as
+  visited, the figure reads "25 / 37": visited, then visited plus those still to go. A second box counts the ones
+  to go, a line names them, and they are shaded on the map. The countries come from the entries that are not done:
+  an entry's country and the countries of its places. An entry that only names a city is not counted. The page
+  reads the person's own `user_data.bucket`; no database change. With nothing to go, the page is as before.
+- The second tab of Explore is now called "Explore by month".
+- The owner's own bucket list was prepared from a Google Maps "Want to go" export as a one-off query kept outside
+  the repository (it holds personal places). No import feature was added to the app.
+
+Checked in a browser against the stand-in database: the figure, the list of countries to go, the shading, a tick
+that moves a country from "to go" to visited, a done entry and another person's list left out, markup in a country
+name ignored, and the page with an empty bucket list. Not run: the three test suites; nothing on the real database.
+
+### 15 December 2026 (version 3.1.3), asked for by the owner
+
+- **The year planner is taken out of the page.** What a person had saved in it stays in their account
+  (`user_data.year`): nothing is deleted, and the page no longer reads or changes it. The leave-day helpers in
+  `lib.js` and their tests stay. Mentions of the year planner in WEBAPP.md and BACKLOG.md describe the past.
+- **Flights tab (Plan).** For the admin, the line about what is listed and the "Figures checked" line now sit
+  inside "Manage country data". Other people have no Manage section, so for them the line stays under the list.
+  The "Signed in as" line is at the foot of the tab, as on Guides and Log.
+- **Top bar.** On a phone the bar of the main page was 44 px high and the bar of Guides and Log 54 px. All are 54.
+- **Bucket list tab.** The opening sentence and the "to do / done" count are gone. "When to go" is first. The form
+  is shown only after "Add new destination" (or Change on an entry, or a tap on a country on the map), and closes
+  after saving or Cancel. An entry on a list someone shared has "Add to my list": a copy of its places, months and
+  note becomes an entry of the person's own; an entry with the same name is not copied twice. No database change:
+  the copy is saved in the person's own row like any entry.
+- **Phone layout of the bucket list.** Two columns of figures on every card, shorter wording so the values fit on
+  one line, the per-country lines of a multi-country trip folded under "By country", larger touch targets.
+
+Checked in a hidden browser at phone width against the stand-in database, by script and by looking at pictures:
+all of the above as the admin (22 checks), and the Flights tab as a second person. One scripted check ("the lines
+are not visible while Manage is closed") reported a failure that the picture showed to be the check's own fault.
+Not checked: desktop width, the dark theme, a tap on the map opening the form, Guides and Log after the change to
+the bar (their files were not touched). Not run: the three test suites (`smoke.js` was changed to press the new
+button first). Nothing on the real database, a real phone or Safari.

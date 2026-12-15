@@ -414,7 +414,7 @@ How to build it (BACKLOG items A-1 to A-5):
   countries people can fly to have no safety or cost figure.
 - **Ticks on stops are per device.** A deliberate choice.
 - **The flight log's backup is a CSV and its import reads JSON.** A restore fix was rejected.
-- **Year planner** counts Monday to Friday and knows no bank holidays.
+- **Year planner**: taken out of the page on 15 December 2026 at the owner's request. Saved data stays in `user_data.year`, untouched. Do not bring it back without asking.
 - **A PDF ticket** opens in a new tab; inside an installed app on an iPhone that may not work.
 - **Photo Atlas**: 15 of its 207 tests fail off Windows (12 in the Android path, as expected). One fails because
   the copy of the repository handed over had no `.gitignore`; check that the real repository has one.

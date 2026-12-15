@@ -93,12 +93,12 @@ function body(x, f) {
     h += '<dl class="mlfacts">';
     if (f.best) h += '<div><dt>' + (f.own ? 'Best months (chosen)' : 'Best months') + '</dt><dd>' + esc(Lib.monthRanges(f.best, SHORT) || 'all year') + '</dd></div>'
       + '<div><dt>Now</dt><dd' + (f.wait === 0 ? ' class="good"' : '') + '>' + (f.wait === 0 ? 'A good time to go' : 'Better from ' + MONTHS[(new Date().getMonth() + f.wait) % 12]) + '</dd></div>';
-    if (f.safety) h += '<div><dt>Safety</dt><dd>' + RISK[f.safety.l] + ' (' + f.safety.l + ' of 5)</dd></div>';
+    if (f.safety) h += '<div><dt>Safety</dt><dd>' + RISK[f.safety.l].replace(' risk', '') + ' risk, ' + f.safety.l + '/5</dd></div>';
     if (f.cost) h += '<div><dt>Cost</dt><dd>' + esc(f.cost.label) + '</dd></div>';
-    if (f.mins != null) h += '<div><dt>From London</dt><dd>about ' + dur(f.mins) + ' in the air</dd></div>';
+    if (f.mins != null) h += '<div><dt>Flight from London</dt><dd>about ' + dur(f.mins) + '</dd></div>';
     h += '</dl>';
-    if (f.all.length > 1) h += '<p class="mlnote">' + (f.own ? 'The months are the ones chosen for this entry' : f.shared ? 'Months that are good at every stop' : 'No month is good at every stop: the months are for ' + esc(show(f.all[0]))) + '; the highest risk and cost of the ' + f.all.length + ' countries.</p>'
-      + f.all.map(function (n) { return '<p class="mlstop"><b>' + esc(show(n)) + '</b> ' + esc(line({ country: n })) + '</p>'; }).join('');
+    if (f.all.length > 1) h += '<details class="mlby"><summary>By country</summary><p class="mlnote">' + (f.own ? 'The months are the ones chosen for this entry' : f.shared ? 'Months that are good at every stop' : 'No month is good at every stop: the months are for ' + esc(show(f.all[0]))) + '; the highest risk and cost of the ' + f.all.length + ' countries.</p>'
+      + f.all.map(function (n) { return '<p class="mlstop"><b>' + esc(show(n)) + '</b> ' + esc(line({ country: n })) + '</p>'; }).join('') + '</details>';
     if (f.nogo) h += '<p class="mlwarn">The UK government advises against all travel ' + (f.all.length > 1 ? 'to one of these countries.' : 'here.') + '</p>';
     if (f.country && !f.best && !f.safety) h += '<p class="mlnote">The app has no figures for ' + esc(show(f.country)) + ' yet.</p>';
   } else h += '<p class="mlnote">' + (names.length ? '' : 'Add a country to see when to go and how far it is.') + '</p>';
@@ -126,7 +126,8 @@ function guideLink(x, f, where) {
 }
 // A list someone shared with this person: the same figures, and two buttons to say what interests them.
 function sharedHtml() {
-  var lists = P.sharedBuckets ? P.sharedBuckets() : [];
+  var lists = P.sharedBuckets ? P.sharedBuckets() : [], mine = {};
+  P.bucket().forEach(function (y) { mine[y.text.toLowerCase()] = 1; });
   return lists.map(function (s) {
     var dot = '<i class="whodot" style="background:' + (/^#[0-9a-fA-F]{6}$/.test(s.color || '') ? s.color : '#566579') + '"></i>';
     return '<div class="mlsh"><h2 class="mlh">' + dot + esc(s.name) + '\u2019s bucket list</h2><button type="button" class="x" data-leave="' + esc(s.id) + '">Remove from my list</button></div>'
@@ -135,7 +136,8 @@ function sharedHtml() {
           var f = facts(x), where = whereOf(x, f), v = P.pickOf(s.id, x.id);
           return '<li class="mlcard' + (x.done ? ' done' : '') + '"><div class="mlhead"><span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></div>' + body(x, f)
             + '<div class="mlpick"><button type="button" data-share="' + esc(s.id) + '" data-item="' + esc(x.id) + '" data-v="i" aria-pressed="' + (v === 'i') + '">Interested</button>'
-            + '<button type="button" data-share="' + esc(s.id) + '" data-item="' + esc(x.id) + '" data-v="x" aria-pressed="' + (v === 'x') + '">Not interested</button></div></li>';
+            + '<button type="button" data-share="' + esc(s.id) + '" data-item="' + esc(x.id) + '" data-v="x" aria-pressed="' + (v === 'x') + '">Not interested</button></div>'
+            + '<p class="mlacts">' + (mine[String(x.text).toLowerCase()] ? '<span class="mlhave">On your list</span>' : '<button type="button" class="mlcopy" data-copy="' + esc(x.id) + '" data-from="' + esc(s.id) + '">Add to my list</button>') + '</p></li>';
         }).join('') : '<li class="empty">Empty for now.</li>') + '</ul>';
   }).join('');
 }
@@ -148,10 +150,9 @@ function ordered(list) {
 
 // ---------- the page ----------
 function render() {
-  var list = P.bucket(), rows = ordered(list), left = list.filter(function (x) { return !x.done; }).length;
-  $('ml-sum').textContent = list.length ? left + ' to do, ' + (list.length - left) + ' done' : '';
+  var list = P.bucket(), rows = ordered(list);
   $('ml-list').innerHTML = rows.length ? rows.map(card).join('')
-    : '<li class="empty">Your bucket list is empty. Tap a country on the map, or write what you would like to do, and the app shows when to go, how safe it is, what it costs and how far it is.</li>';
+    : '<li class="empty">Your bucket list is empty. Press Add new destination, or tap a country on the map, and the app shows when to go, how safe it is, what it costs and how far it is.</li>';
   $('ml-sortwrap').hidden = list.length < 2;
   var timed = rows.filter(function (x) { return !x.done && facts(x).best; }), now = new Date().getMonth();
   $('ml-whenwrap').hidden = !timed.length;
@@ -184,10 +185,18 @@ function addPlaces(text) {
     : !r.places.length ? 'No place with coordinates found in that text. Each place needs a name, a latitude and a longitude.' : pts.length >= MAXP ? 'An entry holds up to ' + MAXP + ' places.' : 'Those places are already in the list.';
 }
 function say(t) { note = t || ''; if ($('ml-msg')) $('ml-msg').textContent = note; }
+function openForm(on) { $('ml-form').hidden = !on; $('ml-new').hidden = !!on; }
+// A copy of an entry from a list someone shared, as a new entry of my own: the same places, months and note; not done.
+function copyOf(x) {
+  var o = { id: Math.random().toString(36).slice(2, 10), text: String(x.text || '').slice(0, 120), place: '', done: false };
+  ['country', 'code', 'lat', 'lon', 'first', 'best', 'note'].forEach(function (k) { if (x[k] != null && x[k] !== '') o[k] = x[k]; });
+  if (Array.isArray(x.stops)) o.stops = x.stops.slice(0, 19).map(function (s) { var q = { lat: s.lat, lon: s.lon }; if (s.country) q.country = s.country; if (s.name) q.name = s.name; return q; });
+  return o;
+}
 function resetForm() {
   editing = ''; pts = []; best = '000000000000'; setPinMode(false); drawPlaces(); drawBest();
   $('ml-text').value = ''; $('ml-country').value = ''; $('ml-city').value = ''; $('ml-note').value = ''; $('ml-paste').value = ''; $('ml-more').open = false; $('ml-own').open = false;
-  $('ml-add').textContent = 'Add to my bucket list'; $('ml-cancel').hidden = true; $('ml-pinnote').textContent = '';
+  $('ml-add').textContent = 'Add to my bucket list'; $('ml-pinnote').textContent = ''; openForm(false);
 }
 function setPinMode(on) {
   pinMode = !!on; $('ml-pin').setAttribute('aria-pressed', String(pinMode)); $('ml-pin').textContent = pinMode ? 'Now tap the map' : (pts.length ? 'Add another pin' : 'Drop a pin on the map');
@@ -215,7 +224,7 @@ function edit(id) {
   editing = id; pts = typeof x.lat === 'number' ? [[x.lat, x.lon, '', x.first || '']].concat((x.stops || []).map(function (s) { return [s.lat, s.lon, s.country || '', s.name || '']; })) : [];
   best = x.best || '000000000000'; setPinMode(false); drawPlaces(); drawBest(); $('ml-note').value = x.note || ''; $('ml-own').open = !!(x.best || x.note);
   $('ml-text').value = x.text; $('ml-city').value = x.code && P.known()[x.code] ? x.code : ''; $('ml-country').value = !$('ml-city').value && isShape[x.country] ? x.country : '';
-  $('ml-add').textContent = 'Save the change'; $('ml-cancel').hidden = false; $('ml-pinnote').textContent = pts.length ? 'This entry has ' + (pts.length === 1 ? 'one place.' : pts.length + ' places.') : '';
+  $('ml-add').textContent = 'Save the change'; openForm(true); $('ml-pinnote').textContent = pts.length ? 'This entry has ' + (pts.length === 1 ? 'one place.' : pts.length + ' places.') : '';
   say(''); $('ml-text').focus(); if ($('ml-form').scrollIntoView) $('ml-form').scrollIntoView({ block: 'center' });
 }
 
@@ -257,7 +266,7 @@ function offer(name, at) {
   var box = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p'), btn = document.createElement('button');
   var have = P.bucket().some(function (x) { return countries(x).indexOf(name) >= 0; });
   b.textContent = show(name); p.textContent = have ? 'On your bucket list.' : ''; btn.type = 'button'; btn.className = 'btn'; btn.textContent = have ? 'Add another entry here' : 'Add to my bucket list';
-  btn.onclick = function () { map.closePopup(); $('ml-city').value = ''; $('ml-country').value = name; if (!$('ml-text').value) $('ml-text').value = 'Visit ' + show(name); say(''); $('ml-text').focus(); $('ml-text').select(); };
+  btn.onclick = function () { map.closePopup(); openForm(true); $('ml-city').value = ''; $('ml-country').value = name; if (!$('ml-text').value) $('ml-text').value = 'Visit ' + show(name); say(''); $('ml-text').focus(); $('ml-text').select(); };
   box.appendChild(b); if (have) box.appendChild(p); box.appendChild(btn);
   window.L.popup().setLatLng(at).setContent(box).openOn(map);
 }
@@ -280,6 +289,7 @@ $('ml-city').onchange = function () { if ($('ml-city').value) $('ml-country').va
 $('ml-country').onchange = function () { if ($('ml-country').value) $('ml-city').value = ''; };
 $('ml-form').addEventListener('submit', function (e) { e.preventDefault(); submit(); });
 $('ml-cancel').onclick = function () { resetForm(); say(''); drawMap(); };
+$('ml-new').onclick = function () { resetForm(); openForm(true); say(''); drawMap(); $('ml-text').focus(); if ($('ml-form').scrollIntoView) $('ml-form').scrollIntoView({ block: 'nearest' }); };
 $('ml-unpin').onclick = function () { pts = []; setPinMode(false); drawPlaces(); $('ml-pinnote').textContent = 'Places removed.'; drawMap(); };
 $('ml-places').addEventListener('input', function (e) { var i = e.target.getAttribute && e.target.getAttribute('data-pn'); if (i != null && pts[+i]) pts[+i][3] = String(e.target.value || '').trim().slice(0, 60); });
 $('ml-places').addEventListener('click', function (e) { var b = e.target.closest('[data-px]'); if (!b) return; pts.splice(+b.getAttribute('data-px'), 1); setPinMode(false); drawPlaces(); drawMap(); $('ml-pinnote').textContent = 'Place removed.'; });
@@ -300,6 +310,16 @@ $('ml-file').onchange = function () {
 };
 $('ml-shared').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-copy')) {
+    var from = (P.sharedBuckets ? P.sharedBuckets() : []).filter(function (s) { return s.id === b.getAttribute('data-from'); })[0];
+    var src = from && from.items.filter(function (y) { return y.id === b.getAttribute('data-copy'); })[0], list = P.bucket().slice();
+    if (!src) return;
+    if (list.some(function (y) { return y.text.toLowerCase() === String(src.text).toLowerCase(); })) { say('That is already on your list.'); return; }
+    if (list.length >= 200) { say('Your list is full: remove something first.'); return; }
+    list.push(copyOf(src)); note = 'Added to your list: ' + src.text + '.'; P.setBucket(list, note);
+    if ($('ml-msg').scrollIntoView) $('ml-msg').scrollIntoView({ block: 'center' });
+    return;
+  }
   if (b.hasAttribute('data-leave')) { if (confirm('Remove this list from yours? The link opens it again.')) P.leave(b.getAttribute('data-leave')); return; }
   if (b.hasAttribute('data-share')) P.setPick(b.getAttribute('data-share'), b.getAttribute('data-item'), b.getAttribute('aria-pressed') === 'true' ? '' : b.getAttribute('data-v'));
 });

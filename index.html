@@ -176,7 +176,20 @@ main .wrap{padding-block:14px 40px}
 .mlform .mrow{display:flex;flex-wrap:wrap;gap:8px}
 .mlform .btn{min-height:44px}
 #ml-pin[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-#ml-sortwrap{max-width:16rem;margin-bottom:8px}
+.mlbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;justify-content:space-between;margin:12px 0 8px}
+.mlbar .btn{min-height:44px}
+#ml-sortwrap{max-width:16rem;margin:0}
+#ml-msg{margin:0 0 6px;font-size:.9rem;color:var(--explore);font-weight:600}
+#ml-msg:empty{display:none}
+#ml-whenwrap .mlh{margin-top:12px}
+#ml-whenwrap{margin-bottom:12px}
+.mlby{margin:8px 0 0}
+.mlby>summary{cursor:pointer;color:var(--muted);font-size:.86rem;min-height:32px;display:flex;align-items:center}
+.mlby .mlnote:first-of-type{margin-top:2px}
+.mlcopy{font:500 .86rem var(--body);border:0;background:none;color:var(--explore);cursor:pointer;text-decoration:underline;padding:6px 0;min-height:32px}
+.mlhave{color:var(--muted);font-size:.86rem}
+.ownerbar.foot{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+#list{margin-bottom:12px}
 #ml-list,.mllist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 div.mlhead{cursor:default}
 .mlcard{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--explore);border-radius:10px;padding:12px 14px}
@@ -204,7 +217,12 @@ div.mlhead{cursor:default}
 .wrow.whead i{background:none}
 .wrow i.now{outline:1.5px solid var(--ink);outline-offset:0}
 .wrow.whead i.now{outline:0;color:var(--ink);font-weight:700}
-@media (max-width:560px){#ml-map{height:60vw}.mlform{gap:8px 10px;padding:10px 12px;margin:10px 0}.mlform .btn{flex:1 1 auto}}
+@media (max-width:560px){#ml-map{height:52vw}.mlform{gap:8px 10px;padding:10px 12px;margin:10px 0}.mlform .btn{flex:1 1 auto}
+  .mlbar .btn{flex:1 1 100%}#ml-sortwrap{max-width:none;flex:1 1 100%}
+  .mlcard{padding:10px 12px}.mlfacts{grid-template-columns:1fr 1fr;gap:6px 12px}
+  .wrow{grid-template-columns:minmax(0,1fr) repeat(12,minmax(12px,15px));gap:2px}.wrow i{height:15px;line-height:15px}
+  .mlacts{gap:2px 14px}.mlacts a,.mlacts .x{min-height:40px;display:inline-flex;align-items:center}
+  .mlpick button{min-height:44px}}
 /* Places: the cities, for everyone but the admin */
 body.places #view-routes > .controls:not(#pl-controls), body.places #view-routes .notes, body.places #fresh{display:none}
 .pcard{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:12px 14px}
@@ -444,6 +462,7 @@ main#view-home .wrap{padding-top:18px}
 @media (max-width:759px){
   .mast .lede{display:none}
   .mast .tabs{overflow-x:auto;scrollbar-width:none}
+  body.signed .mast .wrap{padding-bottom:10px}   /* the same height as the bar on Guides and Log: the tabs are at the foot of the screen */
   .controls .wrap,.morewrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 12px;align-items:end}
   .controls .wrap>.field,#f-more,.morewrap .check{grid-column:1/-1}
   .field select,.field input[type="search"],.field input[type="date"]{width:100%;min-width:0}
@@ -453,6 +472,7 @@ main#view-home .wrap{padding-top:18px}
   #f-show button,#pl-show button{flex:1 0 auto;white-space:nowrap;font-size:.76rem;padding:.6rem .45rem}
   /* the account line: one row */
   .ownerbar{flex-wrap:nowrap;gap:8px;margin-bottom:8px}
+  .ownerbar.foot{flex-wrap:wrap}
   .ownerbar>span:first-child{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ownerbar .acts{flex:none;display:flex;gap:6px;align-items:center}
   .ownerbar .btn{min-height:36px;padding:.3rem .7rem}
@@ -560,11 +580,6 @@ main#view-home .wrap{padding-top:18px}
 </div></section>
 
 <main><div class="wrap">
-  <div class="ownerbar" id="ownerbar" hidden><span>Signed in as <b id="own-name"></b></span><span class="acts"><button type="button" id="accountbtn">Account</button><button type="button" id="signout" hidden>Sign out</button><button type="button" class="btn" id="sharebtn" hidden>Sharing</button></span></div>
-  <details class="friends" id="yearplan" hidden>
-    <summary id="yp-sum">Year planner</summary>
-    <div class="inner" id="yp-body"></div>
-  </details>
   <ol id="list"></ol>
   <p class="summary" id="summary"></p>
   <p class="summary" id="wanted" hidden></p>
@@ -580,7 +595,7 @@ main#view-home .wrap{padding-top:18px}
   </details>
   <details class="friends manage" id="mg-countries" hidden>
     <summary>Manage country data: safety, cost, UK no-travel list</summary>
-    <div class="inner" id="mg-countries-body"></div>
+    <div class="inner"><div id="mg-info"></div><div id="mg-countries-body"></div></div>
   </details>
   <p class="sync" id="site-msg" role="status"></p>
   <details class="notes">
@@ -600,17 +615,26 @@ main#view-home .wrap{padding-top:18px}
       <li><b>Country snapshot.</b> The tourism score, safety and cost level come from the World map tab's country data. The tourism score is measured for one reference city per country, so it carries less weight than the destination's own weather rating.</li>
     </ul>
   </details>
+  <div class="ownerbar foot" id="ownerbar" hidden><span>Signed in as <b id="own-name"></b></span><span class="acts"><button type="button" id="accountbtn">Account</button><button type="button" id="signout" hidden>Sign out</button><button type="button" class="btn" id="sharebtn" hidden>Sharing</button></span></div>
 </div></main>
 </div>
 
 <div id="view-map" hidden><div class="wrap">
 <div class="seg extabs" id="ex-tabs" role="group" aria-label="Explore" hidden>
-  <button type="button" data-v="list">My bucket list</button><button type="button" data-v="month">By month</button>
+  <button type="button" data-v="list">My bucket list</button><button type="button" data-v="month">Explore by month</button>
 </div>
 <div id="mylist" hidden>
-  <p class="tagline">The places you want to see: when to go, how safe, what it costs and how far. <span id="ml-sum"></span></p>
+  <div id="ml-whenwrap" hidden>
+    <h2 class="mlh">When to go</h2>
+    <div id="ml-when"></div>
+    <p class="mlnote">A filled square is a good month. Read down a column to see where you could go in that month.</p>
+  </div>
   <div id="ml-mapwrap"><div id="ml-map" role="img" aria-label="World map: the countries on your list are filled in"></div></div>
-  <form id="ml-form" class="mlform">
+  <div class="mlbar"><button type="button" class="btn" id="ml-new">Add new destination</button>
+    <label class="field" id="ml-sortwrap" hidden><span>Order</span><select id="ml-sort">
+    <option value="soon">Best soon first</option><option value="safety">Safest first</option><option value="cost">Cheapest first</option><option value="far">Nearest first</option></select></label></div>
+  <p id="ml-msg" role="status"></p>
+  <form id="ml-form" class="mlform" hidden>
     <label class="field wide"><span>What</span><input id="ml-text" maxlength="120" placeholder="Trek in Patagonia" autocomplete="off"></label>
     <label class="field"><span>Country</span><select id="ml-country"></select></label>
     <label class="field"><span>Or a city</span><select id="ml-city"></select></label>
@@ -627,20 +651,12 @@ main#view-home .wrap{padding-top:18px}
       <div id="ml-best" class="mlbest" role="group" aria-label="Your best months"></div>
       <label class="field"><span>Note</span><input id="ml-note" maxlength="200" placeholder="Book the trek early" autocomplete="off"></label>
     </details>
-    <div class="mrow wide"><button type="submit" class="btn" id="ml-add">Add to my bucket list</button><button type="button" class="btn ghost" id="ml-pin" aria-pressed="false">Drop a pin on the map</button><button type="button" class="btn ghost" id="ml-unpin" hidden>Remove the pins</button><button type="button" class="btn ghost" id="ml-cancel" hidden>Cancel</button></div>
+    <div class="mrow wide"><button type="submit" class="btn" id="ml-add">Add to my bucket list</button><button type="button" class="btn ghost" id="ml-pin" aria-pressed="false">Drop a pin on the map</button><button type="button" class="btn ghost" id="ml-unpin" hidden>Remove the pins</button><button type="button" class="btn ghost" id="ml-cancel">Cancel</button></div>
     <p class="wide mlnote">Or drop a pin on the map for each stop, then give it a name: up to twenty, in any countries.</p>
     <p class="wide mlnote" id="ml-pinnote"></p>
-    <p class="wide" id="ml-msg" role="status"></p>
   </form>
-  <label class="field" id="ml-sortwrap" hidden><span>Order</span><select id="ml-sort">
-    <option value="soon">Best soon first</option><option value="safety">Safest first</option><option value="cost">Cheapest first</option><option value="far">Nearest first</option></select></label>
   <ul id="ml-list"></ul>
   <div id="ml-shared"></div>
-  <div id="ml-whenwrap" hidden>
-    <h2 class="mlh">When to go</h2>
-    <p class="mlnote">A filled square is a good month. Read down a column to see where you could go in that month.</p>
-    <div id="ml-when"></div>
-  </div>
   <p class="mlnote">Best months, safety and cost are per country, measured at its main city; for a city from the list they are the city&rsquo;s own months. Flight time is an estimate from London.</p>
 </div>
 <div id="app">
