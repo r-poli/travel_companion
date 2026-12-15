@@ -57,7 +57,7 @@ const step = async (name, fn) => { await fn(); done.push(name); };
     await step('Explore, My list: a bucket-list entry with a country shows its figures', async () => {
       await page.click('#tab-map'); assert.ok(await page.locator('#ml-form').isHidden()); await page.click('#ml-new'); await page.fill('#ml-text', 'See the northern lights'); await page.selectOption('#ml-country', 'Norway'); await page.click('#ml-add'); await page.waitForTimeout(400);
       const b = (await mine()).bucket[0]; assert.strictEqual(b.text, 'See the northern lights'); assert.strictEqual(b.country, 'Norway');
-      assert.match(await page.textContent('#ml-list'), /Best months/); assert.match(await page.textContent('#ml-list'), /From London/); assert.ok(await page.locator('#ml-when .wrow').count() >= 2);
+      assert.match(await page.textContent('#ml-list'), /Best months/); assert.match(await page.textContent('#ml-list'), /Flight from London/); assert.ok(await page.locator('#ml-when .wrow').count() >= 2);
       await page.click('#ex-tabs [data-v="month"]'); assert.ok(await page.locator('#map').isVisible()); await page.click('#tab-routes');
     });
     let wishLink, bucketLink;

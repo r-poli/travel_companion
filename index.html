@@ -164,6 +164,7 @@ main .wrap{padding-block:14px 40px}
 #mylist{padding:6px 0 30px}
 #ml-mapwrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
 #ml-map{height:clamp(220px,42vh,460px);background:var(--surface)}
+#ml-map,#map{position:relative;z-index:0;isolation:isolate}
 .lshape{fill:var(--line);fill-opacity:1;stroke:var(--surface);cursor:pointer}
 .lshape.on{fill:var(--explore)}
 .lpin{fill:var(--ink);stroke:var(--surface);fill-opacity:1}
@@ -181,8 +182,9 @@ main .wrap{padding-block:14px 40px}
 #ml-sortwrap{max-width:16rem;margin:0}
 #ml-msg{margin:0 0 6px;font-size:.9rem;color:var(--explore);font-weight:600}
 #ml-msg:empty{display:none}
-#ml-whenwrap .mlh{margin-top:12px}
-#ml-whenwrap{margin-bottom:12px}
+#mylist>.mlh:first-of-type{margin-top:14px}
+#ml-mapwrap{margin-top:8px}
+.mlbar{margin-top:8px}
 .mlby{margin:8px 0 0}
 .mlby>summary{cursor:pointer;color:var(--muted);font-size:.86rem;min-height:32px;display:flex;align-items:center}
 .mlby .mlnote:first-of-type{margin-top:2px}
@@ -624,12 +626,14 @@ main#view-home .wrap{padding-top:18px}
   <button type="button" data-v="list">My bucket list</button><button type="button" data-v="month">Explore by month</button>
 </div>
 <div id="mylist" hidden>
+  <h2 class="mlh">On the map</h2>
+  <div id="ml-mapwrap"><div id="ml-map" role="img" aria-label="World map: the countries on your list are filled in"></div></div>
   <div id="ml-whenwrap" hidden>
     <h2 class="mlh">When to go</h2>
     <div id="ml-when"></div>
     <p class="mlnote">A filled square is a good month. Read down a column to see where you could go in that month.</p>
   </div>
-  <div id="ml-mapwrap"><div id="ml-map" role="img" aria-label="World map: the countries on your list are filled in"></div></div>
+  <h2 class="mlh">My list</h2>
   <div class="mlbar"><button type="button" class="btn" id="ml-new">Add new destination</button>
     <label class="field" id="ml-sortwrap" hidden><span>Order</span><select id="ml-sort">
     <option value="soon">Best soon first</option><option value="safety">Safest first</option><option value="cost">Cheapest first</option><option value="far">Nearest first</option></select></label></div>

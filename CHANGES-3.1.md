@@ -171,3 +171,28 @@ are not visible while Manage is closed") reported a failure that the picture sho
 Not checked: desktop width, the dark theme, a tap on the map opening the form, Guides and Log after the change to
 the bar (their files were not touched). Not run: the three test suites (`smoke.js` was changed to press the new
 button first). Nothing on the real database, a real phone or Safari.
+### 15 December 2026, later (version 3.1.4), asked for by the owner
+
+- **Bucket list order.** The map is first, then "When to go", then the list, each under its own title ("On the map",
+  "When to go", "My list"). This replaces "When to go is first" in the note above.
+- **Map drawn over the bottom bar (fixed).** On a phone the map showed through the tab bar at the bottom. The map
+  now keeps to its own layer (`#ml-map,#map{isolation:isolate}`).
+- **Browser test fixed.** `tests/web/smoke.js` looked for "From London"; the card now says "Flight from London", and
+  the test opens the form with "Add new destination" before filling it in. Not re-run on GitHub yet.
+- **Checked** in a hidden Edge window with a stand-in database, phone width and 1200 px: the order and the three
+  titles, the bottom bar above the map, the top bar the same height on the three pages, and the bucket list and
+  copy checks of 3.1.3 again. **Not checked:** the three test suites (GitHub runs them), dark theme, a real phone,
+  Safari, the real database.
+### 15 December 2026, evening (version 3.1.5), asked for by the owner: a better-looking Log
+
+- **Log tab** (`flights/flights.js`, `flights/index.html`). A dark summary strip on top (flights, km flown, airports,
+  airlines). Flights are grouped under a heading per year, with the count and the km of that year; flights with no
+  date come last. Each flight is a card: the day and month on the left, the two airport codes joined by a dotted
+  line with a plane, the airport names, then airline, distance, aircraft and cabin as small labels, and the note.
+- The six tabs sit on one row on a wide screen. The number tiles in Stats and Countries have an orange top edge.
+- Looks only: nothing about what is saved, searched or who sees what has changed. The search and Edit work as before.
+- **Checked** in a hidden Edge window with a stand-in database and five made-up flights, phone width and 1200 px:
+  the year headings, the summary numbers, a note with markup staying text, no sideways scrolling, the search
+  narrowing the list, Edit opening the right flight, the Stats tab, the empty log. **Not checked:** the three test
+  suites (GitHub runs them), dark theme, the Map / Milestones / To complete tabs, a real phone, Safari, a log with
+  hundreds of flights.

@@ -114,14 +114,31 @@ function render() {
   $('view').innerHTML = view === 'map' ? renderMap() : view === 'countries' ? renderCountries() : view === 'stats' ? renderStats() : view === 'miles' ? renderMiles() : view === 'todo' ? renderTodo() : renderLog();
   bind(); if (view === 'map') mountMap(); if (view === 'countries') mountCountries();
 }
-const rowHtml = f => `<div class="frow" data-id="${esc(f.id)}"><h3><span class="code">${esc(f.from_code)} → ${esc(f.to_code)}</span> · ${esc(f.airline || 'Airline not set')}</h3><button class="linkbtn" data-edit="${esc(f.id)}">Edit ✎</button>
-  <div class="m">${f.date === UNKNOWN ? 'Date not known (1 Jan 2000)' : esc(fmtDate(f.date))} · ${esc(f.from_name)} → ${esc(f.to_name)} · ${fmtN(f.distance_km)} km${f.aircraft ? ' · ' + esc(f.aircraft) + (f.aircraft_guess ? ' <span class="tag guess">guess</span>' : '') : ''}${f.cabin && f.cabin !== 'economy' ? ' · ' + esc(CABINS[f.cabin] || '') : ''}${f.notes ? ' · ' + esc(f.notes) : ''}</div></div>`;
+const rowHtml = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f.date || ''), known = m && f.date !== UNKNOWN;
+  const chips = [`<span class="air">${esc(f.airline || 'Airline not set')}</span>`, `<span>${fmtN(f.distance_km)} km</span>`];
+  if (f.aircraft) chips.push(`<span>${esc(f.aircraft)}${f.aircraft_guess ? ' <i class="tag guess">guess</i>' : ''}</span>`);
+  if (f.cabin && f.cabin !== 'economy') chips.push(`<span>${esc(CABINS[f.cabin] || '')}</span>`);
+  return `<div class="frow" data-id="${esc(f.id)}"><div class="fdate">${known ? `<b>${+m[3]}</b><span>${MON[+m[2] - 1]} ${m[1]}</span>` : '<b>?</b><span>No date</span>'}</div>
+  <div class="fmain"><h3 class="froute"><span class="code">${esc(f.from_code)}</span><span class="fline"><i aria-hidden="true">✈</i><span class="vh"> to </span></span><span class="code">${esc(f.to_code)}</span></h3>
+  <div class="fnames">${esc(f.from_name)} → ${esc(f.to_name)}</div><div class="fchips">${chips.join('')}</div>${f.notes ? `<div class="fnote">${esc(f.notes)}</div>` : ''}</div>
+  <button class="linkbtn" data-edit="${esc(f.id)}" aria-label="Edit this flight">Edit ✎</button></div>`; };
+// the Log list: one heading per year, newest first; flights with no date come last
+function listHtml(list) {
+  let out = '', cur = null;
+  list.slice(0, 400).forEach(f => { const y = f.date === UNKNOWN ? '' : String(f.date || '').slice(0, 4);
+    if (y !== cur) { cur = y; const g = list.filter(x => (x.date === UNKNOWN ? '' : String(x.date || '').slice(0, 4)) === y);
+      out += `<h2 class="fyear">${y ? esc(y) : 'Date not known'}<span>${g.length} ${g.length === 1 ? 'flight' : 'flights'} · ${fmtN(g.reduce((a, x) => a + x.distance_km, 0))} km</span></h2>`; }
+    out += rowHtml(f); });
+  return out;
+}
+function heroHtml() { const s = stats();
+  return `<div class="fhero"><div><b>${fmtN(s.n)}</b><span>${s.n === 1 ? 'flight' : 'flights'}</span></div><div><b>${fmtN(s.km)}</b><span>km flown</span></div><div><b>${s.airports.length}</b><span>airports</span></div><div><b>${s.airlines.length}</b><span>airlines</span></div></div>`; }
 function matches(f) { const q = query.trim().toLowerCase(); return !q || [f.from_code, f.to_code, f.from_name, f.to_name, f.airline, f.aircraft, f.notes].some(x => String(x || '').toLowerCase().includes(q)); }
 function renderLog() {
   const list = sorted().filter(matches);
-  return `<p class="linkrow"><button class="btn primary" id="addFlight">+ Add a flight</button>${flights.length ? '<button class="btn" id="backup">Download a backup</button>' : '<button class="btn" id="importBtn">Import earlier flights from a file</button>'}</p><input type="file" id="importFile" accept=".json,application/json" hidden>
-    ${flights.length ? `<label class="fld">Search by airport, airline or aircraft<input id="q" type="search" value="${esc(query)}" placeholder="LHR, Ryanair, 737…"></label><p class="hint" id="qCount">${list.length} of ${flights.length} flights</p>` : '<div class="empty">No flights yet. Add your first one, or import the file prepared from your spreadsheet.</div>'}
-    <div class="list" id="flist">${list.slice(0, 400).map(rowHtml).join('')}</div>`;
+  return `${flights.length ? heroHtml() : ''}<p class="linkrow"><button class="btn primary" id="addFlight">+ Add a flight</button>${flights.length ? '<button class="btn" id="backup">Download a backup</button>' : '<button class="btn" id="importBtn">Import earlier flights from a file</button>'}</p><input type="file" id="importFile" accept=".json,application/json" hidden>
+    ${flights.length ? `<label class="fld">Search by airport, airline or aircraft<input id="q" type="search" value="${esc(query)}" placeholder="LHR, Ryanair, 737…"></label><p class="hint" id="qCount">${list.length} of ${flights.length} flights</p>` : '<div class="empty fempty"><i aria-hidden="true">✈</i>No flights yet. Add your first one, or import the file prepared from your spreadsheet.</div>'}
+    <div class="list" id="flist">${listHtml(list)}</div>`;
 }
 function stats() {
   const cnt = k => { const c = {}; flights.forEach(f => { const v = k(f); (Array.isArray(v) ? v : [v]).forEach(x => { if (x) c[x] = (c[x] || 0) + 1; }); }); return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
@@ -399,7 +416,7 @@ function bind() {
   bindCountries();
   on('addFlight', () => flightForm(null)); on('backup', backup); on('importBtn', () => $('importFile').click());
   if ($('importFile')) $('importFile').onchange = e => { if (e.target.files[0]) importFile(e.target.files[0]); };
-  if ($('q')) $('q').oninput = e => { query = e.target.value; const list = sorted().filter(matches); $('flist').innerHTML = list.slice(0, 400).map(rowHtml).join(''); $('qCount').textContent = list.length + ' of ' + flights.length + ' flights'; bindRows($('flist')); };
+  if ($('q')) $('q').oninput = e => { query = e.target.value; const list = sorted().filter(matches); $('flist').innerHTML = listHtml(list); $('qCount').textContent = list.length + ' of ' + flights.length + ' flights'; bindRows($('flist')); };
   bindRows(v);
   v.querySelectorAll('[data-fill]').forEach(b => b.onclick = () => { const box = b.closest('.fill'), f = flights.find(x => x.id === b.dataset.fill), d = box.querySelector('[data-k="date"]').value, a = box.querySelector('[data-k="aircraft"]').value; patch(f.id, { date: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : UNKNOWN, aircraft: a, aircraft_guess: f.aircraft_guess && a === f.aircraft }, 'Saved'); });
   v.querySelectorAll('[data-okguess]').forEach(b => b.onclick = () => patch(b.dataset.okguess, { aircraft_guess: false }, 'Marked as confirmed'));
