@@ -7,6 +7,12 @@ What to build next, in order, and what not to build. How the code works and the 
 every row of E-4 marked AI). The rejected list stands. Items that need a database script still wait for 3.0 to be
 live and for a fresh printout of the database (HANDOVER.md, section 5).
 
+**On 17 December 2026 the owner gave one brief for version 4.0** and it was built that day: see
+[Decided: built](#decided-built). The brief reversed three rejected items (57, 68, 76), answered question 6, and
+lifted "ask before building" and "wait for G-1" for what it listed, and for nothing else. Things that came up
+during the build and were not in the brief are under [Proposed, not built](#proposed-not-built): each still
+needs the owner's yes.
+
 Sizes: S a sitting, M a few sittings, L a release of its own. DB = needs a database script.
 
 ## Contents
@@ -15,6 +21,7 @@ Sizes: S a sitting, M a few sittings, L a release of its own. DB = needs a datab
 - [Next: what the owner asked for in December 2026](#next-what-the-owner-asked-for-in-december-2026)
 - [Then](#then): security, clean-up, experience, profiles and sharing
 - [Future expansions](#future-expansions): AI and the rest
+- [Proposed, not built](#proposed-not-built): what came up while building 4.0
 - [Decided: built](#decided-built)
 - [Decided: rejected](#decided-rejected)
 - [Questions for the owner](#questions-for-the-owner)
@@ -26,11 +33,12 @@ Sizes: S a sitting, M a few sittings, L a release of its own. DB = needs a datab
 | Id | What | Size | State |
 |---|---|---|---|
 | G-1 | Put 3.0 live, on a copy first, following WEBAPP.md "Updating to version 3.0". Note every difference between the real system and what the code assumed; fix; add to the tests. | M | waiting for the owner |
-| G-3 | Run the three test suites on 3.1 (`node --test tests/web/*.test.js`, `tests/db`, `tests/web/smoke.js`) and fix what fails. 3.1 was built on a machine that could not run Node; it was checked in a browser only. | S | to do first |
-| G-2 | After G-1: set the owner's profile name; read `privacy.html` against what is really switched on; write the "see and remove an account" steps into WEBAPP.md. | S | waiting for G-1 |
+| G-3 | Run the three test suites (`node --test tests/web/*.test.js`, `tests/db`, `tests/web/smoke.js`) and fix what fails. 4.0, like 3.1, was built on a machine that could not run Node. The database tests and the browser test of 4.0 have never run: push the branch and read the GitHub Action. | S | to do first |
+| G-4 | Put 4.0 live after G-1, following WEBAPP.md "Updating to version 4.0": back up, run `db/4.0-profile.sql` once, upload, check the version line. | S | waiting for G-1 and G-3 |
+| G-2 | After G-1: set the owner's profile name; set `contact` in `config.js`; read `privacy.html` (rewritten in 4.0) against what is really switched on. The "see and remove an account" steps are written (WEBAPP.md). | S | waiting for G-1 |
 
 Do not start anything below before G-1 is done, unless the owner says otherwise: every later item builds on code
-that has never met the real database.
+that has never met the real database. (The owner said otherwise once, for the 4.0 brief of 17 December 2026.)
 
 ## Next: what the owner asked for in December 2026
 
@@ -127,13 +135,14 @@ does not change.
 |---|---|---|
 | S-1 | Strict content security policy on the main page: move its scripts and data into files (same work as T-1) | M · built in 3.1 |
 | S-2 | Supabase sign-in settings checked and written down: confirmation, bot check, password rules, rate limits, session length | S |
-| S-3 | Limits on what one account can store (rejected once as item 76; raise again with real numbers) | S · DB |
-| S-4 | Written procedure to see, stop and remove an account and its leftover files | S |
+| S-3 | Limits on what one account can store (rejected once as item 76; reversed by the owner on 17 Dec 2026) | S · DB · built in 4.0: 200 MB of files, 8 MB a file, 200,000 bytes a list. Never run on Supabase itself |
+| S-4 | Written procedure to see, stop and remove an account and its leftover files | S · built in 4.0 (WEBAPP.md, "Seeing and removing an account") |
 | S-5 | Links: an optional end date; drop people who have not opened a trip for a long time | M · DB |
 | S-6 | Review of every `security definer` function, repeated whenever one is added | S |
 | S-7 | A monthly export of the whole database, kept by the owner | S |
 | S-8 | A lock before bookings and tickets on a phone (the phone's own biometrics, or a short code) | M |
-| S-9 | "Download everything I saved", beside "Delete my account" | M · built in 3.1 (one file; attached tickets and documents are not in it, and the window says so) |
+| S-9 | "Download everything I saved", beside "Delete my account" | M · built in 3.1 (one file; attached tickets and documents are not in it, and the window says so). 4.0 added the new data to the file and a "Your data" panel above it |
+| S-10 | Choose a map tile provider for Guides before traffic grows (the tiles come from OpenStreetMap's own servers today) | S · the owner's decision |
 
 ### Clean-up
 
@@ -152,7 +161,7 @@ does not change.
 |---|---|---|
 | U-1 | First minutes: after sign-up, three short steps (name and colour, a first few places for the list, where to go next) instead of an empty page | M · built in 3.1 as a card on the home page |
 | U-2 | A trip without an assistant: the wizard refuses to create a trip without a pasted answer of three places. Add "start empty and add places by hand" | S · built in 3.1 |
-| U-3 | One way of moving around on a phone: a bar at the bottom for the sections, as there already is inside a trip | M · built in 3.1 |
+| U-3 | One way of moving around on a phone: a bar at the bottom for the sections, as there already is inside a trip | M · built in 3.1; replaced in 4.0 by the Been, Next, Plan bar on every page (`nav.js`) |
 | U-4 | Every empty screen says what it is for and offers the one thing to do next | S · done for My list, Places and the trip list in 3.1; the tabs inside a trip and Flights not reviewed |
 | U-5 | A signed-out person who opens a link sees what it is ("a trip to Rome was shared with you") before being asked to sign up. Decide first how much to show a stranger. | S · DB |
 | U-6 | Who changed the plan and when, on a shared trip ("changed by … five minutes ago"): the table already records it | S |
@@ -164,7 +173,7 @@ does not change.
 
 | Id | What | Size |
 |---|---|---|
-| PS-1 | Profile: initials or a picture, home airport, home currency (the currency is kept per device today) | M · DB |
+| PS-1 | Profile: initials or a picture, home airport, home currency (the currency is kept per device today) | M · DB · part built in 4.0: initials and a home city chosen from the airports. Left: a picture, the home currency |
 | PS-2 | "What I share": one screen in Account with every link, who has opened it, and a way to stop each | M |
 | PS-3 | Per person, not per link: let one person edit and another only view the same trip | M · DB |
 | PS-4 | The admin sees who is interested in what (the decision in P0-1) | S–M · DB |
@@ -229,7 +238,7 @@ Ideas only. Those marked AI need E-1 first.
 | Steps for the checklist that depend on the country (entry permits, deadlines), each marked "to be checked" | AI |
 | After the trip: a short written recap from the plan and the ticks | AI |
 | Questions about the trip answered from the trip's own contents, on the device | AI, on device |
-| A group decision: several people's lists side by side, and the places most of them want | no |
+| A group decision: several people's lists side by side, and the places most of them want (part built in 4.0: the swipes show what you and a friend both want, and what everyone on a trip wants) | no |
 | A trip from a bucket-list entry in one step (city, months and a first catalogue filled in) | partly |
 
 ### E-5 · An assistant that acts by itself  (L) · NOT FOR NOW
@@ -238,9 +247,52 @@ Re-planning on bad weather, recommendations, bookings. Before any of it: a weath
 rejected as item 31), a rule that the assistant proposes and the person confirms, never the other way round, and
 no bookings or payments made by software. Write the guardrails first and have the owner approve those.
 
+## Proposed, not built
+
+These came up while 4.0 was being built on 17 December 2026. None is in the brief, so none was built. Each needs
+the owner's yes or no.
+
+| What | Note |
+|---|---|
+| Show storage used in the Guides bookings screen | Today it shows in Account, "Your data" |
+| A size check on the storage "replace" rule | Adding a file is checked; replacing one is not. DB |
+| Remove a person's swipe answers when they leave a trip | Today they stay until the place, the trip or the account goes. DB |
+| Refuse duplicate countries in stamps | In `summary_save`. DB |
+| Add the destination code to what friends see of a bucket list | `friend_bucket` leaves `code` out today. DB |
+| A link from the profile to "Add a flight" | |
+| A celebration when an objective is reached | |
+| Pinch-zoom on the tap map | |
+| A "Your year" entry on the profile from 1 December | The year picture is reached through Share today |
+| Country names under the stamps on the pictures | They show three-letter codes |
+| A confirmation before "Make a new link" | The old friend link stops working at once |
+| Show a friend's next place | It is in the summary already and not drawn |
+| Friends in the flight log's sub-tabs | |
+| Drop the flight log's orange accent | Its contrast on white is 4.19 to 1 |
+| Remove the limit of 200 friends for each person | It **was built**, for safety, and is not in the brief: the owner may remove it. DB |
+| Rewrite the repository's history to remove the old staff-travel figures | Out of scope in the brief. The figures remain in the history |
+
+Found while finishing 4.0, small, also not done:
+
+| What | Note |
+|---|---|
+| The upload error "Attachments need the 2.0 database additions" is out of date | `guide/engine.js`, where a file is attached |
+| Dead `.suite` rules | `guide/styles.css`: the old bar they styled is gone |
+| The home-screen description still says "trip planning from London" | `manifest.webmanifest` |
+| Leave the notes out of a bucket list sent by link | `shared_list()` returns the whole list, notes included, since 3.0. Friends never get the notes. The privacy note says both. DB |
+
 ## Decided: built
 
 Numbers are the owner's approval lists. All are in the code; none is live yet.
+
+- **4.0** (17 December 2026, from the owner's brief of that day): the profile as the home page of a signed-in
+  person (reverses 57) · objectives with live progress · passport stamps and badges · "When to go" as the centre
+  of Next · the bucket-list swipe · the swipe on a trip's places (built on 17 Dec 2026; see the hand-back report
+  for its test status) · friends by invite link and a friends board (reverses 68) · pictures to share, drawn on
+  the device · the Been, Next, Plan bar · a front page for visitors with a map to tap, merged at sign-up · a home
+  city for each person (answers question 6) · Places for the admin's circle only · staff-travel figures out of
+  the public file · a storage limit for each account (S-3, reverses 76) · fonts served by the site · "Your data",
+  the download and the deletion covering the new data · the privacy note for a public site · the operator's steps
+  (S-4) · an install hint for iPhone · a public README. What was tested and what was not: CHANGES-4.0.md.
 
 - **2.0:** 1 any trip length · 2 trips to 45 days · 3 day colours · 4 edit days · 5 edit the trip · 6 edit more per
   place · 7 manage destinations · 8 manage country data · 11 search and sort · 13 data freshness · 14 drag to
@@ -267,11 +319,17 @@ Do not build, and do not propose again without a new reason (HANDOVER.md, sectio
   37 calendar export · 39 expenses · 41 trip journal · 45 standby backup airports · 47 compare destinations ·
   48 budget view · 50 place search (by name or by a pasted Google Maps link) · 52 plan versions ·
   53 traveller profile reused in prompts · 55 packing list · 56 Italian interface · 57 home dashboard
+  (**reversed by the owner on 17 Dec 2026**: the profile is the home page of a signed-in person)
 - 60 change password inside the app (people use the reset email) · 63 a page listing the accounts · 68 a friends
-  list · 72 copy a friend's trip · 73 keeping the personal links · 76 limits per account
+  list (**reversed by the owner on 17 Dec 2026**: friends by invite link and a friends board, with no search and
+  no directory) · 72 copy a friend's trip · 73 keeping the personal links · 76 limits per account (**reversed by
+  the owner on 17 Dec 2026**: 200 MB of files in all, 8 MB a file)
 
-Three of these touch items above; say so when proposing them: P0-2's import reads pasted Google Maps links
-(part of 50); U-1 and P0-2 change what a person sees first (near 57); S-3 is 76 again, for a security reason.
+Everything else on this list stands. Still out, whatever the reversals: searching for people, suggested friends,
+a public profile, a board across all users, streaks, notifications, adverts, analytics, payments, and any AI.
+
+One of these touches an item above; say so when proposing it: P0-2's import reads pasted Google Maps links
+(part of 50).
 
 ## Questions for the owner
 
@@ -283,5 +341,5 @@ Three of these touch items above; say so when proposing them: P0-2's import read
    world? The first is quick; the second is really the bucket list, and P0-1 and P0-2 would merge.
 4. **"Been there".** Should other people be able to mark a city as visited, as you can?
 5. **The year planner** counts leave days. Keep it for you only, or offer it to everyone?
-6. **Where people fly from.** Flight times are from London. Fine for now, or should each person set a home airport
-   (PS-1)?
+6. **Where people fly from.** Answered on 17 December 2026: each person sets a home city, and flight times are
+   estimated from it. The London route planner stays the admin's tool. Built in 4.0.

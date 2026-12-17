@@ -17,12 +17,9 @@
   try{ localStorage.removeItem('srp-pass'); }catch(e){}
   var GUEST = !!META.guest || (!!META.site && (load('tc-signed') !== 1 || (!!API && !PASS)));
   var ME = (!GUEST && load('tc-me')) || {}, ADMIN = !GUEST && !!ME.admin, UID = '', BUCKET = [], MYLINKS = {}, SHARED = [], shareNote = '';
-  var PLACES = !GUEST && !ADMIN;   // everyone but the admin gets Places in place of Plan; the server's answer (my_account) corrects a stale guess
+  var PLACES = !GUEST && !ADMIN && load('tc-places') === 1;   // Places is for the admin's circle only. The database says who (my_places()); this is its last answer, kept on the device
   var PUBLIC = !!META.site && GUEST;   // not signed in: Explore only
-  if(!GUEST){ ['tab-guides','home-guides','tab-flights','home-flights'].forEach(function(id){ var x = document.getElementById(id); if(x) x.hidden = false; }); }
   if(PUBLIC){
-    var pubTab = document.getElementById('tab-routes'); if(pubTab) pubTab.hidden = true;
-    var pubCard = document.querySelector('.homecard[href="#routes"]'); if(pubCard) pubCard.hidden = true;
     document.getElementById('home-private').hidden = false;
     if(SHARE) document.getElementById('home-note').textContent = 'Someone shared a list or a trip with you. Sign in, or create an account, to open it.';
     else if(OLDLINK) document.getElementById('home-note').textContent = 'Personal links have been replaced by accounts. Create one, and ask the person who sent you the link for a new one.';
@@ -30,6 +27,8 @@
     document.getElementById('h-new').addEventListener('click', function(){ if(window.TCAccount) window.TCAccount.open('signup'); });
     if(OWNER_URL || SHARE) setTimeout(function(){ if(window.TCAccount) window.TCAccount.open(SHARE ? 'signup' : 'signin'); }, 400);
   }
+  // 4.0: for a signed-in person the name at the top leads straight to their profile (a visitor keeps the front page)
+  if(!GUEST){ var logoLink = document.querySelector('.mast h1 a'); if(logoLink) logoLink.setAttribute('href', 'profile/'); }
   var stateTimer = null;
   var SB = null;
   try{ if(API && window.supabase && window.supabase.createClient) SB = window.supabase.createClient(API.url, API.key); }catch(e){ SB = null; }
@@ -65,12 +64,14 @@
 
   // ---------- data you can change in the app: destinations, country figures, the year planner ----------
   // Kept in the database table site_data (see db/2.0-additions.sql) and, as a copy, on this device.
+  // Since 4.0 the staff-travel prices are a row of their own, "prices" ({CODE:{a stay a night, t taxes}}), which the
+  // database sends to the admin alone (db/4.0-profile.sql). They are no longer in data/destinations.js or in "routes".
   var MON3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var REGIONS = {EU:'Europe', NA:'North America', CL:'Caribbean and Latin America', AF:'Africa', ME:'Middle East', AS:'Asia'};
   var SORTS = {match:'ranked by beauty and weather with wishlist places lifted', price:'cheapest first', flight:'shortest flight first', beauty:'most beautiful first', wx:'best weather first'};
   var PRESETS = [3, 8, 14];
   var SNAP = {routes:'2026-11', safety:'2026-10', nogo:'2026-01', cost:'2026-01'};   // when the built-in figures were taken
-  var SITE = {routes:null, countries:null, year:null}, siteState = '';
+  var SITE = {routes:null, countries:null, prices:null, year:null}, siteState = '', pricesLive = false;   // pricesLive: the database has sent the private row
   var tc0 = window.TripCompass;
   var BASE_C = tc0 && tc0.cost ? {safety:JSON.parse(JSON.stringify(tc0.safety)), cost:JSON.parse(JSON.stringify(tc0.cost)), nogo:Array.from(tc0.noTravel)} : null;
   var mgSel = '', mgNew = false, mcSel = '';
@@ -84,11 +85,18 @@
     var lo = Math.round(numIn(o.lo, 1, 30, 2)), hi = Math.max(lo, Math.round(numIn(o.hi, 1, 60, lo + 2)));
     var h = (Array.isArray(o.h) ? o.h : []).map(function(x){ return txt(x, 80); }).filter(Boolean).slice(0, 6);
     var d = {i:i, c:txt(o.c, 12) || i, n:n, co:co, r:REGIONS[o.r] ? o.r : 'EU', b:Math.round(numIn(o.b, 0, 10, 7) * 10) / 10, w:/^[1-5]{12}$/.test(o.w || '') ? o.w : '333333333333',
-      a:Math.round(numIn(o.a, 0, 5000, 100)), lo:lo, hi:hi, t:Math.round(numIn(o.t, 0, 2000, 60)), m:Math.round(numIn(o.m, 20, 1500, 120)), ap:ap, h:h.length ? h : [n], s:'n'};
+      lo:lo, hi:hi, m:Math.round(numIn(o.m, 20, 1500, 120)), ap:ap, h:h.length ? h : [n], s:'n'};
     if(/^[01]{12}$/.test(o.mo || '') && o.mo.indexOf('0') >= 0) d.mo = o.mo;
     var fw = numIn(o.fw, 0, 400, -1); if(fw > 0) d.fw = Math.round(fw);
     if(TCLib.parseIso(o.ck)) d.ck = o.ck;
     return d;
+  }
+  // The admin's price figures for one destination, or null when none is set. Nothing is made up.
+  function priceOf(d){
+    var p = SITE.prices && typeof SITE.prices === 'object' && d ? SITE.prices[d.i] : null;
+    if(!p || typeof p !== 'object' || p.a == null || p.t == null) return null;
+    var a = numIn(p.a, 0, 5000, -1), t = numIn(p.t, 0, 2000, -1);
+    return a < 0 || t < 0 ? null : {a:Math.round(a), t:Math.round(t)};
   }
   function applySite(){
     var R = SITE.routes && typeof SITE.routes === 'object' ? SITE.routes : {}, ed = R.edits || {}, gone = R.retired || {}, list = [];
@@ -107,7 +115,7 @@
     try{ tc.redraw(); }catch(e){}
   }
   function siteMissing(e){ return /42P01|PGRST205|PGRST204|42703|does not exist|schema cache/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')); }
-  function siteCached(){ ['routes','countries','year'].forEach(function(k){ var v = load('tc-site-' + k); if(v && typeof v === 'object') SITE[k] = v; }); }
+  function siteCached(){ ['routes','countries','prices','year'].forEach(function(k){ var v = load('tc-site-' + k); if(v && typeof v === 'object') SITE[k] = v; }); }
   function siteNote(msg){
     var m = el('site-msg'); if(!m || GUEST) return;
     m.textContent = siteState === 'nosql' && ADMIN ? 'Your changes to destinations, country data and the year planner are kept on this device. To have them on all your devices and on your friends\u2019 links, run db/2.0-additions.sql once in Supabase (see WEBAPP.md).'
@@ -123,7 +131,7 @@
     }
     if(!SB || GUEST || !ADMIN){ siteNote(msg); return; }
     save('tc-site-dirty-' + k, 1);
-    SB.from('site_data').upsert({key:k, data:SITE[k], is_public:k !== 'year', updated_at:new Date().toISOString()}).then(function(r){
+    SB.from('site_data').upsert({key:k, data:SITE[k], is_public:k === 'routes' || k === 'countries', updated_at:new Date().toISOString()}).then(function(r){
       if(r.error) siteState = siteMissing(r.error) ? 'nosql' : 'offline';
       else { siteState = 'ok'; try{ localStorage.removeItem('tc-site-dirty-' + k); }catch(e){} }
       siteNote(r.error ? '' : msg);
@@ -136,10 +144,11 @@
       siteState = 'ok'; var changed = false;
       (r.data || []).forEach(function(row){
         if(!row || row.key === 'year' || !(row.key in SITE) || !row.data || typeof row.data !== 'object') return;
+        if(row.key === 'prices') pricesLive = true;
         if(!GUEST && load('tc-site-dirty-' + row.key) === 1) return;   // a change made here has not reached the database yet: it is sent below
         if(JSON.stringify(SITE[row.key]) !== JSON.stringify(row.data)){ SITE[row.key] = row.data; save('tc-site-' + row.key, row.data); changed = true; }
       });
-      if(ADMIN) ['routes', 'countries'].forEach(function(k){ if(SITE[k] && load('tc-site-dirty-' + k) === 1) sitePush(k); });
+      if(ADMIN) ['routes', 'countries', 'prices'].forEach(function(k){ if(SITE[k] && load('tc-site-dirty-' + k) === 1) sitePush(k); });
       if(changed){ applySite(); render(); renderManage(); renderYear(); }
       siteNote();
     }, function(){ siteState = 'offline'; siteNote(); });
@@ -171,7 +180,7 @@
 
   // ---------- manage destinations ----------
   function destForm(d, isBase, isGone, isEdited){
-    var v = d || {i:'', c:'', n:'', co:'', r:'EU', b:7.5, w:'333333333333', a:100, lo:3, hi:7, t:55, m:120, ap:'H', h:[], mo:'', fw:''}, mo = /^[01]{12}$/.test(v.mo || '') ? v.mo : '111111111111';
+    var v = d || {i:'', c:'', n:'', co:'', r:'EU', b:7.5, w:'333333333333', lo:3, hi:7, m:120, ap:'H', h:[], mo:'', fw:''}, pr = (d && priceOf(d)) || {a:'', t:''}, mo = /^[01]{12}$/.test(v.mo || '') ? v.mo : '111111111111';
     var h = '<div class="mform">'
       + mf('Airport code (3 letters)', '<input id="md-i" maxlength="3" autocapitalize="characters" value="' + esc(v.i) + '"' + (d ? ' disabled' : '') + '>')
       + mf('Code shown on the card', '<input id="md-c" maxlength="12" value="' + esc(v.c) + '" placeholder="LIN/MXP">')
@@ -180,8 +189,8 @@
       + mf('Region', '<select id="md-r">' + Object.keys(REGIONS).map(function(k){ return opt(k, REGIONS[k], v.r); }).join('') + '</select>')
       + '<div class="mf"><span>Non-stop from</span><div class="mchk">' + ['H','G','C'].map(function(k){ return '<label><input type="checkbox" data-ap="' + k + '"' + (v.ap.indexOf(k) >= 0 ? ' checked' : '') + '> ' + APT[k] + '</label>'; }).join('') + '</div></div>'
       + mf('Flight time, minutes', '<input id="md-m" type="number" min="20" max="1500" value="' + esc(v.m) + '">')
-      + mf('Taxes and fees, £ return', '<input id="md-t" type="number" min="0" max="2000" value="' + esc(v.t) + '">')
-      + mf('Stay, £ a night', '<input id="md-a" type="number" min="0" max="5000" value="' + esc(v.a) + '">')
+      + mf('Taxes and fees, £ return (only you see this)', '<input id="md-t" type="number" min="0" max="2000" value="' + esc(pr.t) + '">')
+      + mf('Stay, £ a night (only you see this)', '<input id="md-a" type="number" min="0" max="5000" value="' + esc(pr.a) + '">')
       + mf('Beauty, 0 to 10', '<input id="md-b" type="number" min="0" max="10" step="0.1" value="' + esc(v.b) + '">')
       + mf('Fewest nights', '<input id="md-lo" type="number" min="1" max="30" value="' + esc(v.lo) + '">')
       + mf('Most nights', '<input id="md-hi" type="number" min="1" max="60" value="' + esc(v.hi) + '">')
@@ -218,18 +227,32 @@
     var put = function(msg){ R.checked = TCLib.todayIso().slice(0, 7); SITE.routes = R; applySite(); render(); renderManage(); renderYear(); sitePush('routes', msg); };
     if(el('md-save')) el('md-save').onclick = function(){
       var q = function(sel){ return Array.prototype.slice.call(el('mg-routes-body').querySelectorAll(sel)); }, msg = el('md-msg');
-      var o = {i:cur ? cur.i : el('md-i').value, c:el('md-c').value, n:el('md-n').value, co:el('md-co').value, r:el('md-r').value, m:el('md-m').value, t:el('md-t').value, a:el('md-a').value, b:el('md-b').value,
+      var o = {i:cur ? cur.i : el('md-i').value, c:el('md-c').value, n:el('md-n').value, co:el('md-co').value, r:el('md-r').value, m:el('md-m').value, b:el('md-b').value,
         lo:el('md-lo').value, hi:el('md-hi').value, fw:el('md-fw').value, ap:q('[data-ap]').filter(function(x){ return x.checked; }).map(function(x){ return x.getAttribute('data-ap'); }).join(''),
         w:q('[data-w]').map(function(x){ return x.value; }).join(''), mo:q('[data-mo]').map(function(x){ return x.checked ? '1' : '0'; }).join(''), h:el('md-h').value.split('\n'), ck:TCLib.todayIso()};
-      var d = cleanDest(o);
+      var d = cleanDest(o), pt = el('md-t').value.trim(), pa = el('md-a').value.trim();
+      if((pt === '') !== (pa === '')){ msg.textContent = 'Fill in both the taxes and the stay, or leave both empty.'; return; }
       if(!d){ msg.textContent = 'Fill in a three-letter code, the place, the country and at least one London airport.'; return; }
       if(!/1/.test(o.mo)){ msg.textContent = 'Tick at least one month, or retire the route instead.'; return; }
       if(+o.hi < +o.lo){ msg.textContent = 'Most nights cannot be fewer than fewest nights.'; return; }
       if(!cur && (baseOf(d.i) || added.some(function(a){ return a.i === d.i; }))){ msg.textContent = d.i + ' is already in the list: choose it above to change it.'; return; }
       delete d.s;
+      // The prices go to the private row, never into "routes". Until the database has that row (db/4.0-profile.sql), they are
+      // not saved, and figures an older save left in this entry of "routes" stay where they are for the script to move.
+      var note = '';
+      if(pricesLive){
+        var P = SITE.prices && typeof SITE.prices === 'object' ? SITE.prices : {};
+        if(pt === '') delete P[d.i]; else P[d.i] = {a:Math.round(numIn(pa, 0, 5000, 0)), t:Math.round(numIn(pt, 0, 2000, 0))};
+        SITE.prices = P; sitePush('prices');
+      } else {
+        var was = (cur && baseOf(d.i) ? ed[d.i] : added.filter(function(a){ return a.i === d.i; })[0]) || {};
+        if(was.a != null) d.a = was.a;
+        if(was.t != null) d.t = was.t;
+        if(pt !== '') note = ' The prices were not saved: they need a connection, and db/4.0-profile.sql run once in Supabase.';
+      }
       if(cur && baseOf(d.i)){ R.edits = ed; ed[d.i] = d; }
       else { R.added = added.filter(function(a){ return a.i !== d.i; }).concat([d]); }
-      mgSel = d.i; mgNew = false; put(d.n + ' saved.');
+      mgSel = d.i; mgNew = false; put(d.n + ' saved.' + note);
     };
     if(el('md-retire')) el('md-retire').onclick = function(){
       if(!confirm((baseOf(cur.i) ? 'Retire ' : 'Delete ') + cur.n + '? It will no longer be listed in Plan.' + (baseOf(cur.i) ? ' You can bring it back later.' : ''))) return;
@@ -301,7 +324,7 @@
   // The wishlist copy stays; it is also stored online and is not shown without the sign-in.
   function forgetAdmin(){
     try{
-      Object.keys(localStorage).filter(function(k){ return /^(srp-owner$|srp-pass$|srp-friends$|srp-invites$|tripplan:|trippriv:|tripdata:|tripdirty:|triplist$|lastuid$|adminok$|tc-site-year$|tc-site-dirty-)/.test(k); })
+      Object.keys(localStorage).filter(function(k){ return /^(srp-owner$|srp-pass$|srp-friends$|srp-invites$|tripplan:|trippriv:|tripdata:|tripdirty:|triplist$|lastuid$|adminok$|tc-site-year$|tc-site-prices$|tc-site-dirty-)/.test(k); })
         .forEach(function(k){ localStorage.removeItem(k); });
     }catch(e){}
     if(window.TCAccount) window.TCAccount.wipe();
@@ -351,11 +374,12 @@
   function renderBackup(){
     if(GUEST) return;
     document.getElementById('own-name').textContent = ME.name || 'you';
-    document.getElementById('home-name').textContent = ME.name || 'you'; document.getElementById('home-acct').hidden = !META.site;
     document.getElementById('ownerbar').hidden = false; document.getElementById('sharebtn').hidden = !META.site; document.getElementById('signout').hidden = !META.site;
   }
   function rank(d){ var s = status(d); return score(d) + (s === 'w' ? 10 : s === 'i' ? 5 : 0); }
-  function price(d, n){ var stay = d.a * n; return {tax:d.t, stay:stay, total:d.t + stay}; }
+  // The price of n nights for the admin, or null when no figure is set for the destination.
+  function price(d, n){ var p = priceOf(d); if(!p) return null; var stay = p.a * n; return {tax:p.t, stay:stay, total:p.t + stay}; }
+  function byPrice(a, b){ var x = price(a, a.lo), y = price(b, b.lo); return x && y ? x.total - y.total : x ? -1 : y ? 1 : 0; }   // no price: last
   function snapshot(d){
     var tc = window.TripCompass; if(!tc) return '';
     var name = cname(d), bits = [], t = tourism(d);
@@ -391,7 +415,7 @@
     });
     rows.sort(function(a,b){
       var k = state.sort;
-      var by = k === 'price' ? price(a, a.lo).total - price(b, b.lo).total : k === 'flight' ? a.m - b.m : k === 'beauty' ? b.b - a.b : k === 'wx' ? wx(b, state.month) - wx(a, state.month) : 0;
+      var by = k === 'price' ? byPrice(a, b) : k === 'flight' ? a.m - b.m : k === 'beauty' ? b.b - a.b : k === 'wx' ? wx(b, state.month) - wx(a, state.month) : 0;
       return by || rank(b) - rank(a) || b.b - a.b;
     });
     return {rows:rows, hidden:hidden, filtered:filtered, offseason:offseason};
@@ -410,7 +434,8 @@
       + '<span class="m"><b>' + d.b.toFixed(1) + '</b><small>beauty</small></span>'
       + '<span class="m"><b><i class="dot w' + w + '"></i>' + WX[w] + '</b><small>' + MONTHS[m].slice(0,3) + ' weather</small></span>'
       + '<span class="m"><b>~' + dur(d.m) + '</b><small>flight</small></span>'
-      + '<span class="m price"><b>' + gbp(p.total) + '</b><small>' + n + (n === 1 ? ' night: ' : ' nights: ') + gbp(p.tax) + ' tax + ' + gbp(p.stay) + ' stay</small></span>'
+      + (p ? '<span class="m price"><b>' + gbp(p.total) + '</b><small>' + n + (n === 1 ? ' night: ' : ' nights: ') + gbp(p.tax) + ' tax + ' + gbp(p.stay) + ' stay</small></span>'
+           : '<span class="m price"><b>Price not set</b><small>' + (ADMIN ? 'add it in Manage destinations' : '') + '</small></span>')
       + '</span>'
       + (GUEST ? '' : '<select class="st" data-s="' + s + '" data-i="' + d.i + '" aria-label="Status for ' + esc(d.n) + '">'
       + ['n','w','v','x'].map(function(k){ return '<option value="' + k + '"' + (k === s ? ' selected' : '') + '>' + LBL[k] + '</option>'; }).join('') + '</select>')
@@ -423,14 +448,17 @@
       + '<p><a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(d.n + ', ' + d.co) + '" target="_blank" rel="noopener">Open in Google Maps</a> · '
       + '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent('things to do in ' + d.n + ', ' + d.co) + '" target="_blank" rel="noopener">Things to do on the map</a>'
       + (GUEST ? '' : ' · <a href="guide/?new=1&amp;name=' + encodeURIComponent(d.n) + '&amp;city=' + encodeURIComponent(d.n + ', ' + d.co) + '&amp;days=' + Math.min(45, n + 1) + '&amp;month=' + m + '&amp;dest=' + d.i + '">Create travel guide</a>') + '</p>'
-      + '</div></div><div>'
-      + '<div class="block"><h3>Price, one traveller</h3><div class="scroll"><table><thead><tr><th>Trip</th><th>Taxes &amp; fees</th><th>Stay</th><th>Total</th></tr></thead><tbody>';
-    PRESETS.concat(PRESETS.indexOf(n) < 0 ? [n] : []).sort(function(x, y){ return x - y; }).forEach(function(k){
-      var q = price(d,k);
-      h += '<tr' + (k === n ? ' class="on"' : '') + '><td>' + k + (k === 1 ? ' night' : ' nights') + '</td><td>' + gbp(q.tax) + '</td><td>' + gbp(q.stay) + '</td><td>' + gbp(q.total) + '</td></tr>';
-    });
-    h += '</tbody></table></div><p>Stay is about ' + gbp(d.a) + ' a night; taxes and fees about ' + gbp(d.t) + ' per person return.</p></div>'
-      + '<div class="block"><h3>Weather through the year</h3><div class="wx">';
+      + '</div></div><div>';
+    if(p){
+      var fig = priceOf(d);
+      h += '<div class="block"><h3>Price, one traveller</h3><div class="scroll"><table><thead><tr><th>Trip</th><th>Taxes &amp; fees</th><th>Stay</th><th>Total</th></tr></thead><tbody>';
+      PRESETS.concat(PRESETS.indexOf(n) < 0 ? [n] : []).sort(function(x, y){ return x - y; }).forEach(function(k){
+        var q = price(d,k);
+        h += '<tr' + (k === n ? ' class="on"' : '') + '><td>' + k + (k === 1 ? ' night' : ' nights') + '</td><td>' + gbp(q.tax) + '</td><td>' + gbp(q.stay) + '</td><td>' + gbp(q.total) + '</td></tr>';
+      });
+      h += '</tbody></table></div><p>Stay is about ' + gbp(fig.a) + ' a night; taxes and fees about ' + gbp(fig.t) + ' per person return.</p></div>';
+    } else if(ADMIN) h += '<div class="block"><h3>Price, one traveller</h3><p>Price not set. Add the taxes and the stay for ' + esc(d.n) + ' in Manage destinations.</p></div>';
+    h += '<div class="block"><h3>Weather through the year</h3><div class="wx">';
     for(var i = 0; i < 12; i++){ h += '<div' + (i === m ? ' class="on"' : '') + ' title="' + MONTHS[i] + ': ' + WX[wx(d,i)] + '"><i class="w' + wx(d,i) + '"></i><span>' + MON[i] + '</span></div>'; }
     h += '</div><div class="wxkey">' + [5,4,3,2,1].map(function(k){ return '<span><i class="dot w' + k + '"></i>' + WX[k] + '</span>'; }).join('') + '</div></div>'
       + '</div></div></details></li>';
@@ -440,15 +468,8 @@
   // ---------- Places: what everyone but the admin sees in place of Plan ----------
   var plShow = 'all', SHORT = MONTHS.map(function(m){ return m.slice(0, 3); });
   function applyRole(){
-    document.body.classList.toggle('places', PLACES); document.body.classList.toggle('signed', !GUEST);
-    // The four sections, as a signed-in person reads them: Bucket list, Flights (Places for everyone but the admin), Guides, Log.
-    el('tab-routes').textContent = PLACES ? 'Places' : 'Flights';
-    el('tab-map').textContent = GUEST ? 'Explore' : 'Bucket list'; el('tab-flights').textContent = 'Log';
-    var hc = function(sel, t){ var c = document.querySelector(sel + ' b'); if(c) c.textContent = t; };
-    hc('.homecard[href="#map"]', GUEST ? 'Explore' : 'Bucket list'); hc('#home-flights', 'Log');
+    document.body.classList.toggle('places', PLACES);
     el('pl-controls').hidden = !PLACES;
-    var card = document.querySelector('.homecard[href="#routes"]');
-    if(card){ card.querySelector('b').textContent = PLACES ? 'Places' : 'Flights'; card.querySelector('span').textContent = PLACES ? 'Say which cities interest you.' : 'Rank the non-stop destinations for a month and keep a wishlist.'; }
   }
   function bestOf(d){ return TCLib.monthRanges(TCLib.bestMonths(d.w), SHORT) || 'all year'; }
   // What the people who shared their list with you chose for this place: one small box each, three stars for Top 10 (or Wishlist), one for Interested.
@@ -500,6 +521,7 @@
 
   function render(){
     if(PLACES){ renderPlaces(); return; }
+    if(!GUEST && !ADMIN){ el('list').innerHTML = ''; el('summary').textContent = ''; el('fresh').textContent = ''; renderFriends(); renderBucket(); renderBackup(); return; }   // 4.0: the planner is the admin's alone
     var v = visible(), list = document.getElementById('list');
     var shown = v.rows.length;
     var txt = '<b>' + shown + (shown === 1 ? ' destination' : ' destinations') + '</b> ' + SHOWS[state.show] + ' in ' + MONTHS[state.month] + ', ' + SORTS[state.sort] + '.';
@@ -571,8 +593,6 @@
     render();
   });
   document.getElementById('accountbtn').addEventListener('click', function(){ if(window.TCAccount) window.TCAccount.open('account'); });
-  document.getElementById('home-account').addEventListener('click', function(){ if(window.TCAccount) window.TCAccount.open('account'); });
-  document.getElementById('home-out').addEventListener('click', function(){ document.getElementById('signout').click(); });
   document.getElementById('signout').addEventListener('click', function(){
     if(window.TCAccount){ window.TCAccount.signOut(); return; }
     forgetAdmin();
@@ -584,7 +604,6 @@
     if(p.scrollIntoView) p.scrollIntoView({block:'start'});
   });
   if(GUEST){
-    document.getElementById('lede').textContent = 'Explore where is good to visit in each month.';
     state.show = 'all';
   }
   list.addEventListener('toggle', function(e){
@@ -595,25 +614,34 @@
   var views = {routes:document.getElementById('view-routes'), map:document.getElementById('view-map')};
   var mapShown = false;
   var homeView = document.getElementById('view-home');
+  var atHome = false, leaving = false;
+  // 4.0: tells the other scripts of the page (visitor.js, mylist.js) that the view, the account or the role changed
+  function tellPage(){ try{ window.dispatchEvent(new Event('tc-plan')); }catch(e){} }
+  // 4.0: a signed-in person who opens the front page is sent to the profile, once the choices made before signing up are in the account
+  function goProfile(){
+    if(GUEST || !UID || !atHome || leaving) return;
+    try{ if(sessionStorage.getItem('tc-share')) return; }catch(e){}   // a shared link is being opened: it decides where to go
+    leaving = true;
+    var go = function(){ location.replace('profile/'); }, vis = window.TCVisitor;
+    if(vis && vis.merge) vis.merge(SB, UID).then(go, go); else go();
+  }
   function showView(v){
+    var sub = v;
+    if(v === 'when' || v === 'swipe' || v === 'month') v = 'map';   // the views inside Next
     if(PUBLIC && v !== 'map') v = 'home';   // Plan is not available without a personal link or the sign-in
     var isHome = !views[v] && !!homeView && (!OWNER_URL || PUBLIC);
     if(!views[v]) v = 'routes';
+    if(!isHome && v === 'routes' && !ADMIN && !PLACES){ v = 'map'; sub = 'map'; }   // the planner is the admin's and Places is for the admin's circle: everyone else gets their bucket list
+    atHome = isHome;
     if(homeView) homeView.hidden = !isHome;
     document.body.setAttribute('data-view', isHome ? 'home' : v);   // sets the section colour
     views.routes.hidden = isHome || v !== 'routes'; views.map.hidden = isHome || v !== 'map';
-    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){ b.setAttribute('aria-selected', String(!isHome && b.getAttribute('data-view') === v)); });
-    if(isHome) return;
+    if(isHome){ tellPage(); goProfile(); return; }
     var tc = window.TripCompass;
     if(v === 'map' && tc && tc.map){ tc.map.invalidateSize(); if(!mapShown){ tc.map.setView([18, 12], 2); mapShown = true; } }
-    if(v === 'map' && window.TCMyList) window.TCMyList.shown();
+    if(v === 'map' && window.TCMyList) window.TCMyList.shown(sub);
+    tellPage();
   }
-  document.querySelector('.tabs').addEventListener('click', function(e){
-    var b = e.target.closest('button'); if(!b) return;
-    var v = b.getAttribute('data-view');
-    try{ location.hash = v; }catch(err){}
-    showView(v);
-  });
   window.addEventListener('hashchange', function(){ showView(location.hash.slice(1)); });
 
   if(window.matchMedia && window.matchMedia('(min-width:760px)').matches) el('f-more').open = true;
@@ -627,8 +655,6 @@
     overrides[i] = was === k ? 'n' : k;   // pressing the lit button again takes the choice back
     saveFlags(); pushState(); renderPlaces();
   });
-  el('wl-name').addEventListener('click', function(){ if(window.TCAccount) window.TCAccount.open('account'); });
-  el('wl-hide').addEventListener('click', function(){ save('tc-welcomed', 1); renderWelcome(); });
   applyRole();
   syncControls(); pushFilters(); render(); renderManage(); renderYear(); showView(location.hash.slice(1));
   sitePull();
@@ -648,6 +674,9 @@
       var fn = txt(x.first, 60); if(fn && o.lat != null) o.first = fn;
       if(typeof x.best === 'string' && /^[01]{12}$/.test(x.best) && x.best.indexOf('1') >= 0) o.best = x.best;
       var nt = txt(x.note, 200); if(nt) o.note = nt;
+      // 4.0: the day it was ticked done (for an objective), and the names of the people it was copied from (wanted by both)
+      if(o.done && typeof x.doneOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.doneOn)) o.doneOn = x.doneOn;
+      if(Array.isArray(x.both)){ var bo = x.both.map(function(n){ return typeof n === 'string' ? cleanName(n) : ''; }).filter(Boolean).slice(0, 5); if(bo.length) o.both = bo; }
       return o; }).filter(Boolean).slice(0, 200);
   }
   function saveBucket(msg){
@@ -657,7 +686,7 @@
     SB.from('user_data').update({bucket:BUCKET, updated_at:new Date().toISOString()}).eq('user_id', UID).then(function(r){ tell(r.error ? 'Kept on this device; could not save it to your account.' : (msg || '')); }, function(){ tell('Kept on this device; it will be saved when you are back online and change the list.'); });
   }
   // The bucket list is shown and changed in Explore, under My list (mylist.js), through this small door.
-  window.TCPlan = {guest:GUEST, dests:function(){ return D; }, known:function(){ return KNOWN; }, countryOf:cname, bucket:function(){ return BUCKET; },
+  window.TCPlan = {guest:GUEST, sb:function(){ return SB; }, uid:function(){ return UID; }, admin:function(){ return ADMIN; }, places:function(){ return PLACES; }, dests:function(){ return D; }, known:function(){ return KNOWN; }, countryOf:cname, bucket:function(){ return BUCKET; },
     setBucket:function(list, msg){ BUCKET = cleanBucket(list); saveBucket(msg); }, redrawSharing:function(){ renderSharing(); },
     // bucket lists other people shared with this person, and what this person said about each entry
     sharedBuckets:function(){ return SHARED.filter(function(s){ return s.kind === 'bucket' && s.list; }).map(function(s){ return {id:String(s.id), name:cleanName(s.owner_name) || 'Someone', color:s.owner_color, items:cleanBucket(s.list.items)}; }); },
@@ -766,8 +795,12 @@
       else if(!r.data) shareNote = 'That link no longer works. Ask the person who sent it for a new one.';
       else if(r.data.kind === 'trip'){ location.href = 'guide/?trip=' + encodeURIComponent(r.data.trip_id); return; }
       else shareNote = r.data.mine ? 'That is your own link.' : 'Added ' + r.data.owner_name + '\u2019s ' + (r.data.kind === 'wishlist' ? 'wishlist' : 'bucket list') + '.';
-      el('friends').open = true; try{ location.hash = 'routes'; }catch(e){} showView('routes'); loadSharing(); renderSharing();
-      if(el('friends').scrollIntoView) el('friends').scrollIntoView({block:'start'});
+      var kind = r.data && r.data.kind;
+      askPlaces(function(){   // the admin's Places link makes this account part of the circle: ask the database again before choosing the view
+        var to = kind === 'wishlist' && (ADMIN || PLACES) ? 'routes' : 'map';
+        el('friends').open = true; try{ location.hash = to; }catch(e){} showView(to); loadSharing(); renderSharing();
+        if(el('friends').scrollIntoView) el('friends').scrollIntoView({block:'start'});
+      });
     }, function(){ loadSharing(); });
   }
   function loadMine(){
@@ -786,13 +819,25 @@
   function startAccount(){
     window.TCAccount.refresh().then(function(a){
       if(a && a.needsUpdate){ el('sync').textContent = 'The database needs the 3.0 update: run db/3.0-accounts.sql in Supabase.'; return; }
-      loadMine(); openShareLink();
+      askPlaces(); loadMine(); openShareLink();
     });
+  }
+  // 4.0: who sees Places is the database's answer (my_places()), never the page's. Without the 4.0 script the last answer stands.
+  function askPlaces(done){
+    var end = function(){ tellPage(); if(done) done(); };
+    if(!SB || GUEST){ end(); return; }
+    SB.rpc('my_places').then(function(r){
+      if(!r.error){
+        var p = !ADMIN && r.data === true; save('tc-places', p ? 1 : 0);
+        if(p !== PLACES){ PLACES = p; applyRole(); render(); renderManage(); renderYear(); showView(location.hash.slice(1)); }
+      }
+      end();
+    }, end);
   }
   if(window.TCAccount) window.TCAccount.init(SB, {onAccount:function(a){
     if(!a || GUEST) return;
-    var was = ADMIN; ME = a; ADMIN = !!a.admin; el('own-name').textContent = a.name || 'you'; el('home-name').textContent = a.name || 'you';
-    if(was !== ADMIN){ PLACES = !ADMIN; applyRole(); render(); renderManage(); renderYear(); if(!PLACES) renderFresh(); }
+    var was = ADMIN; ME = a; ADMIN = !!a.admin; el('own-name').textContent = a.name || 'you';
+    if(was !== ADMIN){ PLACES = !ADMIN && load('tc-places') === 1; applyRole(); render(); renderManage(); renderYear(); if(ADMIN) renderFresh(); showView(location.hash.slice(1)); }
   }});
   if(API && SB){
     SB.auth.getSession().then(function(r){
@@ -801,7 +846,7 @@
       if(!s && !GUEST){ if(navigator.onLine !== false) reloadAs(false); return; }      // the sign-in has ended
       if(!s) return;
       if(load('tc-uid') && load('tc-uid') !== s.user.id){ if(window.TCAccount) window.TCAccount.wipe(); save('tc-uid', s.user.id); reloadAs(true); return; }   // another person on the same device starts clean
-      UID = s.user.id; save('tc-uid', UID); startAccount();
+      UID = s.user.id; save('tc-uid', UID); startAccount(); goProfile();
     }, function(){});
     SB.auth.onAuthStateChange(function(ev){
       if(ev === 'SIGNED_IN' && GUEST) setTimeout(function(){ reloadAs(true); }, 0);

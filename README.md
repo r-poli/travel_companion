@@ -1,75 +1,89 @@
 # Travel Companion
 
-A small website for people who travel from London: keep a bucket list, see when each place is at its best, plan
-the trip, keep a guide for every journey and log every flight. It works on a phone and can be added to the home
-screen.
+Track where you have been, decide where to go next, and plan it.
 
-It is a set of plain web pages with no build step. What people save is kept in a [Supabase](https://supabase.com)
-database, where each person sees only their own things until they share a link.
+A free website for travellers. It works on a phone, can be added to the home screen, and keeps working without a
+connection once you have opened it. No adverts, no tracking, nothing to pay for. Nothing about you is visible to
+a stranger, and what you save is yours to download or delete.
 
 | Section | Page | What it is for |
 |---|---|---|
-| **Bucket list** | `index.html#map` | Your list of places and trips, on a map and in a "When to go" grid, with safety, cost and flight time from London. A second tab, "Explore by month", shows which countries are at their best in each month. |
-| **Flights** / **Places** | `index.html#routes` | The non-stop destinations from the London airports, ranked for your month and nights. The admin sees prices and manages the figures; everyone else chooses Top 10, Interested or Not interested. |
-| **Guides** | `guide/` | One guide per trip: a plan for each day, maps, bookings, tickets, a checklist and an emergency card. A trip can be shared by link and built together. |
-| **Log** | `flights/` | A private flight log, with a map, the countries you have visited against your target, statistics and milestones. |
+| **Been** | `profile/`, `flights/` | Your travel profile: a globe of the countries you visited, your flights, three totals, objectives with live progress, passport stamps. Your flight log. Friends, by invite link only, and a friends board. |
+| **Next** | `index.html#map` | Your bucket list, opening on "When to go": the places at their best in the coming three months first. Swipe through the entries your friends shared and keep the ones you want too. A month map of the world. |
+| **Plan** | `guide/` | One guide for each trip: a plan for every day, maps, bookings, tickets, a checklist and an emergency card. Share a trip by link, build it together, and swipe on its places to settle what the group does. |
+
+You can try it before creating an account: tap the countries you have been to on the front page and see your
+count. Nothing is saved until you sign up.
+
+You can save your map, or one of your years, as a picture and send it anywhere. The picture is drawn on your
+device. Nothing is uploaded.
 
 ## Contents
 
-- [What you need](#what-you-need)
-- [Setting it up](#setting-it-up)
-- [Updating the site](#updating-the-site)
+- [Running a copy](#running-a-copy)
+- [Updating a copy](#updating-a-copy)
 - [Privacy and security](#privacy-and-security)
-- [Looking at it on your own computer](#looking-at-it-on-your-own-computer)
+- [Looking at it on a computer](#looking-at-it-on-a-computer)
 - [Tests](#tests)
 - [What is in the folder](#what-is-in-the-folder)
 - [More to read](#more-to-read)
 - [Licence](#licence)
 
-## What you need
+## Running a copy
 
-- A free Supabase project (the database and the sign-in).
+The site is a set of plain web pages with no build step. What people save is kept in a
+[Supabase](https://supabase.com) database, where each person sees only their own things until they share them.
+
+What is needed:
+
+- A free Supabase project (the database, the sign-in and the attached files).
 - Somewhere to serve the folder over https. GitHub Pages is enough.
 - For public sign-up: an email service connected to Supabase, and a free bot check (Cloudflare Turnstile or
   hCaptcha).
 
 Nothing is installed and nothing is compiled.
 
-## Setting it up
-
-1. **`config.js`** holds the address of your Supabase project, its **publishable** key, the public key of the bot
+1. **`config.js`** holds the address of the Supabase project, its **publishable** key, the public key of the bot
    check and a contact address for the privacy note. This file is public: never put a secret key or a database
    password in it.
 2. **Database.** In Supabase open **SQL Editor** and run the scripts in `db/` in this order, each one pasted whole:
-   `3.0-accounts.sql`, then `3.1-lists.sql`. They can be run again safely and they delete nothing.
-3. **Publish** the folder. The first account created is the admin.
-4. **Sign-up, email and the bot check** are switched on in Supabase. The order matters, so follow the numbered
-   steps in [WEBAPP.md](WEBAPP.md#updating-to-version-30).
+   `3.0-accounts.sql`, `3.1-lists.sql`, `4.0-profile.sql`. They can be run again safely and they delete no rows.
+3. **Publish** the folder. The first account created is the admin: it looks after the built-in city list and the
+   country figures, and it cannot read other people's data through the app.
+4. **Sign-up, email and the bot check** are switched on in Supabase. The order matters: follow the numbered steps
+   in [WEBAPP.md](WEBAPP.md#updating-to-version-30).
+5. **Read the privacy note** (`privacy.html`) and change what does not fit. Whoever runs a copy answers for it.
 
-## Updating the site
+## Updating a copy
 
 1. Upload the new files to a branch and wait for the **tests** check on GitHub to go green.
 2. Merge the branch into `main`.
-3. If the release notes name a new file in `db/`, run it once in Supabase.
+3. If the release notes name a new file in `db/`, run it once in Supabase. For 4.0 the order is in
+   [WEBAPP.md](WEBAPP.md#updating-to-version-40).
 
-`version.js` holds the version number. Phones pick up a new version the next time the site is opened with a
-connection. What changed in each version is in `CHANGES-3.1.md`, `CHANGES-3.0.md` and `CHANGES-2.0.md`.
+`version.js` holds the version number, shown at the foot of every page. Phones pick up a new version the next
+time the site is opened with a connection. What changed in each version is in `CHANGES-4.0.md`, `CHANGES-3.1.md`,
+`CHANGES-3.0.md` and `CHANGES-2.0.md`.
 
 ## Privacy and security
 
 - **The database decides who may see what, not the page.** The rules are in the scripts in `db/` and each rule has
   a test in `tests/db`.
-- Each person sees only their own bucket list, picks, trips and flights. A link shares one list or one trip, and
-  the owner can see who opened it, remove a person or stop sharing.
-- Everything shown on a page that came from the database, a file or the address bar is escaped. The pages have a
-  strict content security policy and no inline scripts.
-- No paid service and no AI service is called by the site.
-- What leaves the device, and to whom, is listed in [WEBAPP.md](WEBAPP.md#what-leaves-your-device) and in the
-  privacy note (`privacy.html`). Whoever runs a copy of this site answers for that note: read it and change what
-  does not fit.
+- Each person sees only their own trips, lists and flights. A link shares one list or one trip, and its owner can
+  see who opened it, remove a person or stop sharing.
+- Friends are made by invite link only. A friend sees a summary (totals, countries, stamps, objectives), never a
+  trip, a booking or an email address. There is no search for people and no public profile.
+- Nobody who is not signed in can read anything about a person.
+- Each account can attach up to 200 MB of files, 8 MB a file.
+- Everything shown on a page that came from the database, a file, the address bar or another person is escaped.
+  The pages have a strict content security policy and no inline scripts.
+- No adverts, no analytics, no payments. No AI service is called by the site.
+- Fonts and libraries are files of the site. The only outside services are the database, the map tiles, the bot
+  check at sign-in and one exchange-rate lookup: they are listed in [WEBAPP.md](WEBAPP.md#what-leaves-your-device)
+  and in the privacy note.
 - Nothing personal belongs in this repository: no names, no email addresses, no real bookings.
 
-## Looking at it on your own computer
+## Looking at it on a computer
 
 With Python 3 and nothing else:
 
@@ -82,8 +96,8 @@ nothing real is read or changed.
 
 ## Tests
 
-GitHub runs all three on every upload (`.github/workflows/tests.yml`). To run them yourself you need Node 20 or
-later:
+GitHub runs all three on every upload (`.github/workflows/tests.yml`). To run them on a computer, Node 20 or
+later is needed:
 
 ```
 node --test tests/web/*.test.js      # the logic: nothing to install
@@ -91,19 +105,26 @@ node --test tests/db/*.test.mjs      # the database rules on a real Postgres eng
 node tests/web/smoke.js              # two people in a browser: npm i -D playwright && npx playwright install chromium
 ```
 
+What was tested for the current version, and what was not, is at the end of [CHANGES-4.0.md](CHANGES-4.0.md).
+
 ## What is in the folder
 
 ```
-index.html, plan.js, mylist.js, map.js   Bucket list, Explore by month, Flights / Places
-guide/                                   Guides: index.html, engine.js, styles.css (shared with the Log)
-flights/                                 Log: index.html, flights.js, airports.js, countries.js
+index.html, visitor.js                   the front page for a visitor, and Next
+plan.js, mylist.js, swipe.js, map.js     Next: the bucket list, "When to go", the swipe, the month map, the admin's planner
+profile/                                 Been: the profile (index.html, profile.js)
+flights/                                 Been: the flight log (index.html, flights.js, airports.js, countries.js)
+friends.js, share.js, share.css          friends and the friends board; the pictures to share
+guide/                                   Plan: the trip guides (index.html, engine.js, styles.css)
+nav.js, tc.css                           the Been / Next / Plan bar and the shared look
+globe.js, tapmap.js                      the globe and the map of countries to tap
 account.js                               the account window shared by every page
-lib.js, world.js, data/                  shared functions, the country shapes
+lib.js, world.js, data/                  shared functions, the country shapes, the built-in city list
 config.js, version.js, theme.js, sw.js   settings, version, light / dark, offline use
 privacy.html                             the privacy note
 db/                                      the database scripts, one numbered file per release
 tests/web, tests/db                      the tests
-vendor/                                  Leaflet, supabase-js, SortableJS (see vendor/THIRD_PARTY.md)
+vendor/                                  Leaflet, supabase-js, SortableJS, the fonts (see vendor/THIRD_PARTY.md)
 ```
 
 The same repository also holds **Photo Atlas**, a separate Windows app for a personal photo archive
@@ -112,7 +133,7 @@ The same repository also holds **Photo Atlas**, a separate Windows app for a per
 
 ## More to read
 
-- [WEBAPP.md](WEBAPP.md): the full guide for the person running the site, section by section.
+- [WEBAPP.md](WEBAPP.md): the guide for the person running a copy of the site.
 - [HANDOVER.md](HANDOVER.md): how it is built, the rules the code keeps, security. Start here before changing code.
 - [BACKLOG.md](BACKLOG.md): what is next, and what was decided against.
 

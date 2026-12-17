@@ -6,10 +6,6 @@
   function apply(v) { root.setAttribute('data-theme', v); var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', isDark(v) ? '#0A121D' : '#0E1B2E'); }
   function isDark(v) { return v === 'dark' || (v === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
   apply(read());
-  // Everyone but the admin has Places where the admin has Plan. This is only the word on the link: what a person
-  // may see is decided by the database, and the main page checks the account again when it opens.
-  function planName() { try { var me = JSON.parse(localStorage.getItem('tc-me') || 'null'); return me && !me.admin ? 'Places' : 'Flights'; } catch (e) { return 'Flights'; } }
-  window.TCPlanName = planName;
   window.TCTheme = { get: read, set: function (v) { if (!NAME[v]) return; try { localStorage.setItem(KEY, v); } catch (e) { } apply(v); }, isDark: function () { return isDark(read()); } };
   // Keyboard focus stays inside an open window (the account window, and the sheets of Guides and Flights): Tab goes
   // round its own buttons and fields, and never reaches the page behind it.
@@ -27,7 +23,10 @@
   });
   document.addEventListener('DOMContentLoaded', function () {
     apply(read());
-    Array.prototype.forEach.call(document.querySelectorAll('.suite a[href$="#routes"]'), function (a) { a.textContent = planName(); });
+    // A page with no script of its own (the privacy note) asks for the Been / Next / Plan bar with <body data-nav="none">:
+    // "none" = no section is the current one. nav.js must be on the page.
+    var nav = document.body && document.body.getAttribute('data-nav');
+    if (nav && window.TCNav) window.TCNav.render({ current: nav === 'none' ? '' : nav });
     var contact = (window.TRIP_CONFIG && window.TRIP_CONFIG.contact) || '';   // shown on the privacy note
     Array.prototype.forEach.call(document.querySelectorAll('[data-contact]'), function (e) { if (/^[^@\s<>"']+@[^@\s<>"']+$/.test(contact)) { e.textContent = ''; var a = document.createElement('a'); a.href = 'mailto:' + contact; a.textContent = contact; e.appendChild(a); } });
     Array.prototype.forEach.call(document.querySelectorAll('.ver:not(.plain)'), function (p) {

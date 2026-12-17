@@ -22,13 +22,9 @@ const ls = {
 const online = () => navigator.onLine !== false;
 // When the guides live beside the route planner, config.js sets planner: "../" (a relative path only).
 const HOME = /^(\.\.\/)+$/.test(CFG.planner || '') ? CFG.planner : '';
-// Ribbon: everyone gets Explore; Plan needs a personal link or the admin sign-in; Flights is the admin's.
-function setSuite(mode, inv) {
-  if (!HOME || !$('suite')) return;
-  const q = inv ? '?invite=' + encodeURIComponent(inv.token) + '&n=' + encodeURIComponent(inv.name || '') : '';
-  $('suite').innerHTML = `<a href="${HOME}${q}#map">${mode ? 'Bucket list' : 'Explore'}</a>${mode ? `<a href="${HOME}${q}#routes">${window.TCPlanName ? window.TCPlanName() : 'Flights'}</a>` : ''}<b aria-current="page">Guides</b>${mode === 'admin' ? `<a href="${HOME}flights/">Log</a>` : ''}`;
-  $('suite').hidden = false;
-  const logo = document.querySelector('.mast h1 a'); if (logo) logo.setAttribute('href', HOME + q + (q ? '#routes' : '#home'));
+// 4.0: the Been / Next / Plan bar is drawn by nav.js. mode 'admin' = a signed-in person; '' = not known yet (nav.js then goes by the device's last sign-in).
+function setSuite(mode) {
+  if (window.TCNav) window.TCNav.render({ current: 'plan', signed: mode ? true : undefined });
 }
 setSuite('');
 const status = $('status'); let st;
@@ -235,7 +231,7 @@ async function home() {
         const { error } = await sb.from('trips').delete().eq('id', t.id);
         const chk = await sb.from('trips').select('id').eq('id', t.id).maybeSingle();
         if (error || chk.data) { toast('Only the owner can delete a trip'); return; }
-        ['tripdata:', 'tripplan:', 'trippriv:'].forEach(k => ls.del(k + t.id)); toast('Trip deleted'); refresh();
+        ['tripdata:', 'tripplan:', 'trippriv:', 'tripdata:swipes:', 'tripdirty:swipes:'].forEach(k => ls.del(k + t.id)); toast('Trip deleted'); refresh();
       } catch (x) { toast('You need a connection'); }
     });
     renderAcct();
@@ -721,7 +717,7 @@ function start(T, SH, ACC) {
     if (lmap) { try { lmap.remove(); } catch (e) { } lmap = null; }
     const tl = tabList(); if (!tl.find(x => x[0] === view)) view = 'itin';
     tabsEl.innerHTML = tl.map(([v, label]) => `<button class="tab" role="tab" aria-selected="${view === v}" data-v="${esc(v)}">${label}</button>`).join('');
-    tabsEl.querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; if (view === 'itin') curDay = null; render(); window.scrollTo({ top: 0 }); });
+    tabsEl.querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; swipeOn = false; if (view === 'itin') curDay = null; render(); window.scrollTo({ top: 0 }); });
     const sec = SECTIONS.find(s => s.id === view);
     viewEl.innerHTML = sec ? sec.html : view === 'cat' ? renderCat() : view === 'map' ? renderMap() : view === 'guide' ? renderGuide() : view === 'book' ? renderBook() : view === 'check' ? renderCheck() : view === 'info' ? renderInfo() : view === 'set' ? renderSettings() : (curDay && DAYS.find(d => d.k === curDay) ? renderDay(DAYS.find(d => d.k === curDay)) : arrange ? renderArrange() : renderOverview());
     const bb = $('bbar');
@@ -766,10 +762,11 @@ function start(T, SH, ACC) {
     </div>`;
   }
   function renderCat() {
-    const near = nearOn && me, dist = c => km(me, [c.lat, c.lon]);
+    if (swipeOn) return renderSwipe();
+    const near = nearOn && me, swLeft = swState === 'old' ? 0 : swNow().deck.length, dist = c => km(me, [c.lat, c.lon]);
     const items = CAT.filter(c => filter === 'all' || (filter === 'indoor' ? c.indoor : filter === 'top' ? c.stars === 5 : filter === 'free' ? c.free : filter === 'sunset' ? c.sunset : c.cat === filter)).slice().sort((a, b) => near ? dist(a) - dist(b) : b.stars - a.stars);
     return `<div class="filters">${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" aria-pressed="${filter === k}" data-f="${esc(k)}">${esc(v)}</button>`).join('')}</div>
-     <p class="linkrow"><button class="btn sm${near ? ' primary' : ''}" id="nearBtn" aria-pressed="${!!near}">${near ? 'Nearest to you first ✓' : 'Near me now'}</button>${canEdit() ? '<button class="btn sm" id="addPlace">+ Add a place</button><button class="btn sm" id="morePlaces">More places with AI</button>' : ''}</p>
+     <p class="linkrow"><button class="btn sm${near ? ' primary' : ''}" id="nearBtn" aria-pressed="${!!near}">${near ? 'Nearest to you first ✓' : 'Near me now'}</button>${swMe() && CAT.length ? `<button class="btn sm" id="swipeBtn"${swLeft ? ` aria-label="Swipe, ${swLeft} not answered yet"` : ''}>Swipe${swLeft ? ` <span class="tc-swipe-n">${swLeft}</span>` : ''}</button>` : ''}${canEdit() ? '<button class="btn sm" id="addPlace">+ Add a place</button><button class="btn sm" id="morePlaces">More places with AI</button>' : ''}</p>
      <div class="list">${items.map(c => card(c, near ? { dist: dist(c) } : {})).join('') || '<div class="empty">No places match this filter.</div>'}</div>`;
   }
   function renderDay(d) {
@@ -1217,7 +1214,7 @@ function start(T, SH, ACC) {
     on('sDel', async () => {
       if (!synced) { toast('You need a connection'); return; }
       if (!confirm('Permanently delete the trip "' + (T.title || '') + '" with its plan and bookings?')) return;
-      try { const files = allFiles(); const { error } = await sb.from('trips').delete().eq('id', T.id); if (error) { toast('Only the owner can delete a trip'); return; } await dropFiles(files); ['tripdata:', 'tripplan:', 'trippriv:', 'tripdone:', 'tripmaps:'].forEach(p => ls.del(p + T.id)); ls.del('triplist'); location.href = './'; } catch (x) { toast('You need a connection'); }
+      try { const files = allFiles(); const { error } = await sb.from('trips').delete().eq('id', T.id); if (error) { toast('Only the owner can delete a trip'); return; } await dropFiles(files); ['tripdata:', 'tripplan:', 'trippriv:', 'tripdone:', 'tripmaps:', 'tripdata:swipes:', 'tripdirty:swipes:'].forEach(p => ls.del(p + T.id)); ls.del('triplist'); location.href = './'; } catch (x) { toast('You need a connection'); }
     });
   }
   // ======================= version 2: editing, on-the-trip tools =======================
@@ -1225,7 +1222,7 @@ function start(T, SH, ACC) {
   let arrange = false, nearOn = false, me = null;
   let done = ls.get('tripdone:' + T.id) || {};            // stops ticked off or skipped: kept on this device
   const setDone = (id, v) => { if (v) done[id] = v; else delete done[id]; ls.set('tripdone:' + T.id, done); render(); };
-  const go = v => { view = v; if (v === 'itin') { curDay = null; } render(); window.scrollTo({ top: 0 }); };
+  const go = v => { view = v; swipeOn = false; if (v === 'itin') { curDay = null; } render(); window.scrollTo({ top: 0 }); };
   function locate(then) {
     if (!navigator.geolocation) { toast('This device does not share its position'); return; }
     toast('Finding where you are…');
@@ -1453,13 +1450,22 @@ function start(T, SH, ACC) {
   }
   async function attach(bk, file) {
     if (!/^(image\/(png|jpeg|webp|gif|heic|heif)|application\/pdf)$/.test(file.type)) { toast('Attach a PDF or a picture'); return false; }
-    if (file.size > 8 * 1024 * 1024) { toast('The file is larger than 8 MB'); return false; }
+    const tooBig = TCLib.fileRefusal(file.size, 0); if (tooBig) { toast(tooBig); return false; }
     if ((bk.files || []).length >= 8) { toast('Eight files at most for one booking'); return false; }
     if (!sb || !synced || !online()) { toast('You need a connection to attach a file'); return false; }
+    // How much of the 200 MB is used: asked as a courtesy, so the person is told before the upload. The database decides (db/4.0-profile.sql).
+    const usedNow = async () => { try { const r = await sb.rpc('my_storage'); return r && !r.error && r.data ? +r.data.used || 0 : null; } catch (e) { return null; } };
+    const full = TCLib.fileRefusal(file.size, await usedNow() || 0); if (full) { toast(full); return false; }
     const ext = (/\.([a-z0-9]{2,5})$/i.exec(file.name) || [0, 'bin'])[1].toLowerCase(), path = T.id + '/' + bk.id + '/' + Date.now().toString(36) + '-' + (slug(file.name.replace(/\.[^.]+$/, '')).slice(0, 40) || 'file') + '.' + ext;
     try {
       const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-      if (error) { toast(/bucket|not found|row-level|policy/i.test(error.message || '') ? 'Attachments need the 2.0 database additions: see WEBAPP.md' : 'Could not upload the file'); return false; }
+      if (error) {
+        const m = error.message || '';
+        if (String(error.statusCode) === '413' || /maximum allowed size|too large/i.test(m)) toast('This file is too large. A file can be 8 MB at most: save a smaller copy and attach that.');
+        else if (/row-level|policy/i.test(m)) { const u = await usedNow(); toast((u != null && TCLib.fileRefusal(file.size, u)) || 'Attachments need the latest update of the database: see WEBAPP.md'); }   // the database refused: say why if it is the 200 MB
+        else toast(/bucket|not found/i.test(m) ? 'Attachments need the latest update of the database: see WEBAPP.md' : 'Could not upload the file');
+        return false;
+      }
     } catch (e) { toast('Could not upload the file'); return false; }
     await cacheFile(path, file);
     bk.files = (bk.files || []).concat([{ name: str(file.name, 80), path, type: file.type, size: file.size }]);
@@ -1610,7 +1616,7 @@ function start(T, SH, ACC) {
     if (!synced || !online()) { toast('You need a connection'); return; }
     if (!confirm('Leave this trip? It disappears from your list; the link you were sent opens it again.')) return;
     const { error } = await sb.rpc('share_remove', { p_id: ACC.share, p_user: uid }); if (error) { toast('That did not work'); return; }
-    ['tripdata:', 'tripplan:', 'trippriv:', 'triprole:'].forEach(k => ls.del(k + T.id)); ls.del('triplist'); location.href = './';
+    ['tripdata:', 'tripplan:', 'trippriv:', 'triprole:', 'tripdata:swipes:', 'tripdirty:swipes:'].forEach(k => ls.del(k + T.id)); ls.del('triplist'); location.href = './';
   }
   // ---------- the extra parts of the Trip tab ----------
   function settingsExtra() {
@@ -1646,6 +1652,8 @@ function start(T, SH, ACC) {
     viewEl.querySelectorAll('[data-file]').forEach(b => b.onclick = () => openFile(b.dataset.file));
     on('emEdit', emergencyForm); on('emTaxi', taxiCard);
     on('leaveTrip', leaveTrip);
+    on('swipeBtn', () => { swipeOn = true; swTab = 'deck'; swMsg = ''; swLast = null; swFocus = '.tc-swipe-yes'; render(); window.scrollTo({ top: 0 }); swSync(); });
+    if (view === 'cat' && swipeOn) bindSwipe();
     on('wuVisited', markVisited); on('wuHide', () => { T.wrapped = true; save('trip'); }); on('wuArch', () => { T.archived = true; T.wrapped = true; ls.del('triplist'); save('trip', 'Trip archived'); });
     if (view === 'info') bindFx();
     if (window.Sortable) {
@@ -1693,7 +1701,7 @@ function start(T, SH, ACC) {
   const putTrip = v => { if (!v || v.id !== T.id) return; Object.keys(T).forEach(k => delete T[k]); Object.assign(T, v); derive(); plan = normalize(plan); crumb(); };
   DOCS.trip = { cache: 'tripdata:' + T.id, table: 'trips', idcol: 'id', col: 'data', updateOnly: true, get: () => T, put: putTrip };
   const dkey = n => 'tripdirty:' + n + ':' + T.id, busy = {}, again = {};
-  const anyDirty = () => Object.keys(DOCS).some(n => ls.get(dkey(n)));
+  const anyDirty = () => Object.keys(DOCS).some(n => ls.get(dkey(n))) || Object.keys(swPend).length > 0;
   tripStatus = () => checked && uid && !member ? '○ No access to this trip' : anyDirty() ? '↻ Changes waiting to be sent' : synced ? '● Saved to your account' : '○ Not saved to your account yet';
   function save(n, msg) {
     if (ACC.role === 'view' || (ACC.role === 'edit' && n === 'priv')) { render(); return; }   // nothing of theirs to save
@@ -1740,6 +1748,7 @@ function start(T, SH, ACC) {
     if (!synced || !online()) return; let ch = false;
     for (const n of ['trip', 'plan', 'priv']) { if (!DOCS[n]) continue; if (ls.get(dkey(n))) await push(n); else if (await pull(n)) ch = true; }
     if (ch && $('modal').hidden) render(); else renderAcct();
+    swSync();
   }
   async function startSync() {
     if (!sb || !uid || synced) return;
@@ -1750,7 +1759,7 @@ function start(T, SH, ACC) {
       synced = true;
       if (ACC.role !== 'owner') {   // a shared trip: what I may do can change, and the trip can stop being shared
         const row = await sb.from('trips').select('owner').eq('id', T.id).maybeSingle();
-        if (!row.error && !row.data) { ['tripdata:', 'tripplan:', 'trippriv:', 'triprole:'].forEach(k => ls.del(k + T.id)); ls.del('triplist'); toast('This trip is no longer shared with you'); setTimeout(() => { location.href = './'; }, 1500); return; }
+        if (!row.error && !row.data) { ['tripdata:', 'tripplan:', 'trippriv:', 'triprole:', 'tripdata:swipes:', 'tripdirty:swipes:'].forEach(k => ls.del(k + T.id)); ls.del('triplist'); toast('This trip is no longer shared with you'); setTimeout(() => { location.href = './'; }, 1500); return; }
         if (row.data) { const a = await accessOf(T.id, row.data.owner); if (JSON.stringify(a) !== JSON.stringify(ACC)) { Object.assign(ACC, a); ls.set('triprole:' + T.id, ACC); if (!ACC.bookings) { priv = {}; ls.del('trippriv:' + T.id); applyPriv(); } crumb(); if ($('modal').hidden) render(); } }
       }
       await syncAll();
@@ -1761,6 +1770,166 @@ function start(T, SH, ACC) {
       render();
     } catch (e) { }
   }
+  // ---------- 4.0: swipe to decide ----------
+  // Each traveller says Want or Not for me to each place of the catalogue. An answer is an opinion, not an edit: a person who can
+  // only view the trip answers too, and the plan changes only through the usual "Add to…" sheet (openSheet). Answers live in
+  // trip_swipes (own rows only: the database refuses anything else); who is on the trip comes from trip_people(). The deck and
+  // the result come from TL.tripSwipes. Same card, buttons, keys and words as the bucket-list deck (../swipe.js).
+  // On this device: 'tripdata:swipes:<trip>' = { people, answers } as last read from the database;
+  // 'tripdirty:swipes:<trip>' = { placeId: 'y' | 'n' | '' } my answers not sent yet ('' = taken back). Both go at sign-out.
+  const SWC = 'tripdata:swipes:' + T.id, SWD = 'tripdirty:swipes:' + T.id;
+  const swMe = () => uid || (assumed ? ls.get('lastuid') : null);
+  const swAnswers = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).slice(0, 2000).forEach(k => { if (k.length <= 80 && (o[k] === 'y' || o[k] === 'n' || o[k] === '')) out[k] = o[k]; }); return out; };
+  const swPeople = l => { const seen = new Set(); return (Array.isArray(l) ? l : []).filter(p => p && typeof p.user_id === 'string' && p.user_id && !seen.has(p.user_id) && seen.add(p.user_id)).slice(0, 200).map(p => ({ user_id: p.user_id, name: str(p.name, 60) || 'Someone', color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#566579' })); };
+  const swRead = c => { const people = swPeople(c && c.people), answers = {}; people.forEach(p => { answers[p.user_id] = swAnswers(c && c.answers && c.answers[p.user_id]); }); return { people, answers }; };
+  const swCached = ls.get(SWC);
+  let swipeOn = false, swTab = 'deck', swState = swCached ? 'ok' : 'new', swLast = null, swMsg = '', swBusy = false, swSending = false, swStuck = false, swFocus = '';
+  // swState: new (nothing read yet), ok, old (the database needs the 4.0 update), fail (asked, no answer)
+  let swData = swRead(swCached), swPend = swAnswers(ls.get(SWD));
+  const swKeep = () => { if (Object.keys(swPend).length) ls.set(SWD, swPend); else ls.del(SWD); };
+  const swStill = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  const swMissing = e => !!e && (/PGRST202|PGRST204|PGRST205|42P01|42883/.test(String(e.code || '')) || (/trip_swipes|trip_people/.test(String(e.message || '')) && /could not find|does not exist|schema cache/i.test(String(e.message || ''))));
+  // The picture now: the people, everyone's answers with mine not sent yet laid over them, and what TL.tripSwipes makes of it.
+  function swNow() {
+    const me = swMe(), people = swData.people.slice(); if (me && !people.some(p => p.user_id === me)) people.push({ user_id: me, name: 'You', color: '#566579' });
+    const ids = CAT.slice().sort((a, b) => b.stars - a.stars).map(c => c.id), ans = {};
+    people.forEach(p => { ans[p.user_id] = Object.assign({}, swData.answers[p.user_id]); });
+    if (me) Object.keys(swPend).forEach(k => { if (swPend[k]) ans[me][k] = swPend[k]; else delete ans[me][k]; });
+    const res = TL.tripSwipes(ids, people.map(p => p.user_id), ans);
+    return { me, people, ids, ans, res, deck: me ? ids.filter(id => !ans[me][id]) : [] };
+  }
+  async function swLoad() {
+    if (!synced || !online() || !uid) return;
+    try {
+      const [p, a] = await Promise.all([sb.rpc('trip_people', { p_trip: T.id }), sb.from('trip_swipes').select('user_id, place_id, answer').eq('trip_id', T.id)]);
+      if (swMissing(p.error) || swMissing(a.error)) { swState = 'old'; return; }
+      if (p.error || a.error || !Array.isArray(p.data) || !Array.isArray(a.data)) { if (swState !== 'ok') swState = 'fail'; return; }
+      const raw = {}; a.data.forEach(r => { if (r && typeof r.user_id === 'string' && typeof r.place_id === 'string') (raw[r.user_id] = raw[r.user_id] || {})[r.place_id] = r.answer; });
+      swData = swRead({ people: p.data, answers: raw });   // answers are kept only for the people trip_people names
+      swState = 'ok'; ls.set(SWC, swData);
+    } catch (e) { if (swState !== 'ok') swState = 'fail'; }
+  }
+  // Send my answers that are waiting, one at a time. An answer leaves the waiting list only once the database took it (or refused it).
+  async function swSend() {
+    if (swSending) return;
+    let refused = false;
+    if (synced && online() && uid && swState !== 'old') try {
+      swSending = true;
+      for (;;) {
+        const id = Object.keys(swPend)[0]; if (id === undefined) break;
+        const v = swPend[id];
+        if (!BY[id]) { delete swPend[id]; swKeep(); continue; }   // the place has left the catalogue since
+        const r = v ? await sb.from('trip_swipes').upsert({ trip_id: T.id, place_id: id, answer: v, updated_at: new Date().toISOString() }, { onConflict: 'trip_id,user_id,place_id' })
+          : await sb.from('trip_swipes').delete().eq('trip_id', T.id).eq('user_id', uid).eq('place_id', id);
+        if (r.error) {
+          if (swMissing(r.error)) { swState = 'old'; break; }
+          if (!/^(42501|23514|23503)$/.test(String(r.error.code || ''))) break;   // not reached: it stays waiting
+          refused = true;                                                          // refused by the database's rules: it will not go through later either
+        }
+        if (swPend[id] === v) {
+          delete swPend[id]; swKeep();
+          if (!r.error) { const mine = swData.answers[uid] = swData.answers[uid] || {}; if (v) mine[id] = v; else delete mine[id]; if (swState === 'ok') ls.set(SWC, swData); }
+        }
+      }
+    } catch (e) { }
+    swSending = false; swKeep(); renderAcct();
+    if (refused) toast('An answer could not be saved: the place may have left this trip');
+    const stuck = Object.keys(swPend).length > 0; if (stuck !== swStuck) { swStuck = stuck; if (swipeOn) swRedraw(); }   // the line that says answers are waiting
+  }
+  // Draw again without losing the place of the keyboard.
+  function swRedraw() {
+    if (view !== 'cat' || swBusy || !$('modal').hidden || !sheet.hidden) return;
+    const a = document.activeElement;
+    if (swipeOn && a && viewEl.contains(a)) swFocus = a.id ? '#' + a.id : a.dataset.sw ? `[data-sw="${a.dataset.sw}"]` : a.dataset.swadd ? `[data-swadd="${a.dataset.swadd}"]` : a.classList.contains('tc-swipe-yes') ? '.tc-swipe-yes' : a.classList.contains('tc-swipe-no') ? '.tc-swipe-no' : '';
+    render();
+  }
+  async function swSync() {
+    const before = JSON.stringify([swState, swData, swPend]);
+    await swSend(); await swLoad();
+    if (before !== JSON.stringify([swState, swData, swPend])) swRedraw();
+  }
+  function swAnswer(id, v, card) {
+    if (swBusy || !BY[id] || !swMe() || swState === 'old') return;
+    const done = () => {
+      swBusy = false; swPend[id] = v; swKeep(); swLast = { id, name: BY[id] ? BY[id].name : '' };
+      swMsg = (v === 'y' ? 'Want: ' : 'Not for me: ') + swLast.name + '.'; swFocus = v === 'y' ? '.tc-swipe-yes' : '.tc-swipe-no';
+      render(); swSend();
+    };
+    if (card && !swStill()) { swBusy = true; card.classList.add(v === 'y' ? 'tc-swipe-out-r' : 'tc-swipe-out-l'); setTimeout(done, 190); }
+    else done();
+  }
+  function swUndo() {
+    if (!swLast || swBusy) return;
+    swPend[swLast.id] = ''; swKeep(); swMsg = 'Taken back: ' + swLast.name + '.'; swLast = null; swTab = 'deck'; swFocus = '.tc-swipe-yes';
+    render(); swSend();
+  }
+  function renderSwipe() {
+    const note = t => `<p class="tc-swipe-note">${t}</p>`, back = '<button type="button" class="tc-textbtn" id="swBack">‹ Catalogue</button>';
+    const box = (inner, wide) => `<section class="tc-swipe${wide ? ' tc-swipe-wide' : ''}" aria-label="Swipe to decide">${back}<h2 class="tc-h">Swipe to decide</h2>${inner}</section>`;
+    if (swState === 'old') return box(note('Swiping needs the 4.0 update of the database. Nothing is lost: the guide works as before.'));
+    const n = swNow(), solo = n.people.length < 2;
+    if (!n.me) return box(note('Sign in to swipe.'));
+    if (swState === 'new' && synced && online()) return box(note('Loading…'));
+    if (swState === 'fail' && online()) return box(note('The answers could not be loaded. Check the connection and try again.') + '<button type="button" class="tc-textbtn" id="swAgain">Try again</button>');
+    const tabs = `<div class="tc-swipe-tabs"><button type="button" class="chip" aria-pressed="${swTab === 'deck'}" data-sw="deck">Swipe${n.deck.length ? ' · ' + n.deck.length : ''}</button><button type="button" class="chip" aria-pressed="${swTab === 'res'}" data-sw="res">${solo ? 'Your picks' : 'Matches · ' + n.res.matches.length}</button></div>`;
+    const foot = `<p class="tc-swipe-foot"><span role="status">${esc(swMsg)}</span>${swLast ? '<button type="button" class="tc-textbtn" id="swUndo">Undo</button>' : ''}</p>`;
+    const wait = !online() || swStuck ? note(online() ? 'Your last answers are kept on this device until they are sent.' : 'No connection: your answers are kept on this device and sent when it is back.') : '';
+    if (swTab === 'res') return box(tabs + swResult(n, solo) + wait + foot, true);
+    const c = BY[n.deck[0]];
+    if (c) {
+      const kick = [(T.categories || {})[c.cat], c.area].filter(Boolean).join(' · '), facts = [fmtH(c.hours), c.price].filter(Boolean).join(' · ');
+      return box(tabs + `<article class="tc-swipe-card" data-id="${esc(c.id)}">${kick ? `<p class="tc-swipe-kicker">${esc(kick)}</p>` : ''}<h3 class="tc-swipe-title">${esc(c.name)}</h3>${c.tip ? `<p class="tc-swipe-text">${esc(c.tip)}</p>` : ''}<p class="tc-swipe-text tc-swipe-facts">${esc(facts)}</p></article>
+        <div class="tc-swipe-btns"><button type="button" class="tc-swipe-no">Not for me</button><button type="button" class="tc-swipe-yes">Want</button></div>
+        <p class="tc-swipe-count">${n.deck.length === 1 ? 'Last card' : n.deck.length + ' cards left'}</p>` + wait + foot);
+    }
+    return box(tabs + note(CAT.length ? 'You have answered every place.' : 'Nothing to swipe yet. Add places to the catalogue first.') + (CAT.length ? `<button type="button" class="tc-textbtn" id="swSee" data-sw="res">${solo ? 'See your picks' : 'See the matches'}</button>` : '') + wait + foot);
+  }
+  // The result: what everyone wants, what some want and who, what nobody wants. Alone on the trip it is "your picks".
+  function swResult(n, solo) {
+    const nameOf = p => p.user_id === n.me ? 'You' : p.name, by = Object.fromEntries(n.people.map(p => [p.user_id, p]));
+    const who = id => `<span class="tc-swipe-res-who">${n.res.wanted[id].map(u => `<span><i class="tc-swipe-dot" style="background:${esc(by[u].color)}"></i>${esc(nameOf(by[u]))}</span>`).join('')}</span>`;
+    const add = id => { const w = whereIs(id), where = w ? dayLabel(w.day) + ' ' + slotName(w.slot) : ''; return canEdit() ? `<button type="button" class="btn sm${w ? '' : ' primary'}" data-swadd="${esc(id)}">${w ? esc(where) + ' ›' : '+ Add'}</button>` : w ? `<span class="tc-swipe-res-in">In the plan: ${esc(where)}</span>` : ''; };
+    const list = (ids, f) => `<ul class="tc-swipe-res">${ids.map(id => `<li data-id="${esc(id)}"><span class="tc-swipe-res-name">${esc(BY[id].name)}</span>${f(id)}</li>`).join('')}</ul>`;
+    const part = (title, ids, f, none) => ids.length || none ? `<h3 class="tc-swipe-sub">${title}</h3>${ids.length ? list(ids, f) : `<p class="tc-swipe-note">${none}</p>`}` : '';
+    const said = id => n.people.some(p => n.ans[p.user_id][id]);
+    if (solo) {
+      const mine = n.ans[n.me] || {};
+      return part('Your picks', n.ids.filter(id => mine[id] === 'y'), add, 'You have not picked a place yet.') + part('Not for you', n.ids.filter(id => mine[id] === 'n'), () => '', '')
+        + (n.deck.length ? `<p class="tc-swipe-note">${n.deck.length === 1 ? 'One place' : n.deck.length + ' places'} not answered yet.</p>` : '');
+    }
+    const some = n.ids.filter(id => n.res.wanted[id].length > 0 && !n.res.matches.includes(id)), nobody = n.ids.filter(id => !n.res.wanted[id].length && said(id)), blank = n.ids.filter(id => !said(id));
+    const late = n.people.filter(p => n.res.unanswered[p.user_id] > 0).map(p => esc(nameOf(p)) + ' (' + n.res.unanswered[p.user_id] + ')');
+    return part('Everyone wants these', n.res.matches, add, 'No place is wanted by everyone yet.') + part('Some want these', some, who, '') + part('Nobody wants these', nobody, () => '', '') + part('No answers yet', blank, () => '', '')
+      + (late.length ? `<p class="tc-swipe-note tc-swipe-late">Still to answer: ${late.join(', ')}.</p>` : '');
+  }
+  // A sideways drag answers too. The card follows the finger; past 90 px it counts. Up and down still scroll the page.
+  function swDrag(card) {
+    let x0 = null, dx = 0, pid = null;
+    const end = go => { if (x0 === null) return; x0 = null; card.classList.remove('tc-swipe-drag'); if (go && Math.abs(dx) > 90) { swAnswer(card.dataset.id, dx > 0 ? 'y' : 'n', card); return; } card.style.transform = ''; };
+    card.addEventListener('pointerdown', e => { if (swBusy || (e.button != null && e.button > 0)) return; x0 = e.clientX; dx = 0; pid = e.pointerId; try { card.setPointerCapture(pid); } catch (x) { } });
+    card.addEventListener('pointermove', e => { if (x0 === null || e.pointerId !== pid) return; dx = e.clientX - x0; if (Math.abs(dx) > 6) { card.classList.add('tc-swipe-drag'); card.style.transform = 'translateX(' + dx + 'px) rotate(' + Math.max(-8, Math.min(8, dx / 20)) + 'deg)'; } });
+    card.addEventListener('pointerup', e => { if (e.pointerId === pid) end(true); });
+    card.addEventListener('pointercancel', () => end(false));
+  }
+  function bindSwipe() {
+    const q = s => viewEl.querySelector(s), on = (s, fn) => { const e = q(s); if (e) e.onclick = fn; };
+    on('#swBack', () => { swipeOn = false; render(); });
+    viewEl.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { swTab = b.dataset.sw; swFocus = '[data-sw="' + swTab + '"]'; render(); });
+    viewEl.querySelectorAll('[data-swadd]').forEach(b => b.onclick = () => openSheet(b.dataset.swadd));   // the same sheet as "+ Add" in the Catalogue
+    on('#swAgain', () => { swState = 'new'; render(); swSync(); });
+    on('#swUndo', swUndo);
+    const card = q('.tc-swipe-card');
+    if (card) { on('.tc-swipe-no', () => swAnswer(card.dataset.id, 'n', card)); on('.tc-swipe-yes', () => swAnswer(card.dataset.id, 'y', card)); swDrag(card); }
+    if (swFocus) { const f = q(swFocus) || q('#swSee'); swFocus = ''; if (f) { try { f.focus({ preventScroll: true }); } catch (e) { } } }
+  }
+  document.addEventListener('keydown', e => {
+    if (view !== 'cat' || !swipeOn || swTab !== 'deck' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    const t = e.target, tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)) return;
+    if (!$('modal').hidden || !sheet.hidden || document.querySelector('.acc-veil:not([hidden])')) return;   // a window is open on top
+    const card = viewEl.querySelector('.tc-swipe-card'); if (!card) return;
+    e.preventDefault(); swAnswer(card.dataset.id, e.key === 'ArrowRight' ? 'y' : 'n', card);
+  });
   window.addEventListener('online', () => { Promise.resolve(startSync()).then(syncAll); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAll(); });
   authListeners.push(startSync);

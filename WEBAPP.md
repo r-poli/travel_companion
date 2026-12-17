@@ -1,20 +1,28 @@
 # Travel Companion (the web app)
 
-The website in this repository: where to go and when, trip planning from London, a guide for every journey and a
-flight log. It is a set of static pages that talk to a Supabase database. (The Windows photo app in the same
-repository, Photo Atlas, is described in `README.md` and `CLAUDE.md`.)
+The website in this repository: track where you have been, decide where to go next, and plan it. It is a set of
+static pages that talk to a Supabase database. This file is for the person who runs a copy of the site. (The
+Windows photo app in the same repository, Photo Atlas, is described in `PHOTOATLAS.md` and `CLAUDE.md`.)
+
+Since 4.0 the site has three sections, named for what a person is doing:
 
 | Section | Page | What it is for |
 |---|---|---|
-| Explore | `index.html#map` | A world map: which countries are at their best in each month, with safety, cost and flight-time filters. Open to everyone. |
-| Plan | `index.html#routes` | The non-stop destinations from Heathrow, Gatwick and London City, ranked for your nights and month. Wishlist, bucket list, a year planner, lists shared by friends. Anyone with an account. |
-| Guides | `guide/` | One guide per trip: day-by-day itinerary, maps, bookings, checklist, practical facts. Each person's own trips, and trips shared with them by link. |
-| Flights | `flights/` | A private flight log. Each person's own. |
+| Been | `profile/`, `flights/` | The profile: a globe, totals, objectives, stamps and "Next up". The flight log and the countries visited. Friends and the friends board. A visitor who is not signed in sees the front page instead, with a map to tap. |
+| Next | `index.html#map` | The bucket list, opening on "When to go". The bucket-list swipe. The month map. For the admin only, the route planner (`index.html#routes`); for the people the admin shared the wishlist link with, Places. |
+| Plan | `guide/` | One guide per trip: day-by-day itinerary, maps, bookings, checklist, practical facts, and the swipe on a trip's places. Each person's own trips, and trips shared with them by link. |
+
+Older parts of this file still say Explore (now Next), Plan (now the route planner inside Next), Guides (now Plan)
+and Flights (now the flight log inside Been).
 
 ## Contents
 
 - [Setting it up](#setting-it-up)
+- [Updating to version 4.0](#updating-to-version-40)
+- [What is new in 4.0](#what-is-new-in-40)
+- [Seeing and removing an account](#seeing-and-removing-an-account)
 - [Updating to version 3.0](#updating-to-version-30)
+- [What is new in 3.1](#what-is-new-in-31)
 - [What is new in 3.0](#what-is-new-in-30)
 - [What was new in 2.0](#what-was-new-in-20)
 - [Keeping the figures up to date](#keeping-the-figures-up-to-date)
@@ -27,10 +35,100 @@ repository, Photo Atlas, is described in `README.md` and `CLAUDE.md`.)
 
 1. `config.js` holds the address of your Supabase project and its **publishable** key, the public key of the bot
    check, and a contact address for the privacy note. Never put a secret key there: this file is public.
-2. The database is created by your `setup.sql` (kept outside this repository) and then by `db/3.0-accounts.sql`.
-   (`db/2.0-additions.sql` is not needed any more: 3.0 contains it.)
+2. The database is created by your `setup.sql` (kept outside this repository) and then by `db/3.0-accounts.sql`,
+   `db/3.1-lists.sql` and `db/4.0-profile.sql`, in that order. (`db/2.0-additions.sql` is not needed any more:
+   3.0 contains it.)
 3. Serve the folder over https (GitHub Pages does). The app installs to a phone's home screen from the browser's
-   Share or menu.
+   Share or menu. Safari on an iPhone has no install prompt, so a signed-in person there is shown one line once:
+   "Add to Home Screen: tap Share, then Add to Home Screen."
+
+## Updating to version 4.0
+
+Do the steps in this order. Version 3.0 and 3.1 must already be in place: the script stops with a message if the
+3.0 tables are not there.
+
+1. **Back up.** Take a backup of the database in Supabase if your plan offers one. If it does not, open **Table
+   editor**, open `site_data` and export it: that is the one table in which this update moves something. Keep a
+   copy of the site's files as they are now.
+2. **Database.** In Supabase open **SQL Editor**, paste the whole of `db/4.0-profile.sql` and press **Run**. Run
+   it once. It runs as one unit: if any step fails, nothing is changed. It can be run again safely.
+   - It deletes no rows. It moves one thing: the staff-travel figures you typed in "Manage destinations" (the
+     price of a night and the taxes) leave the public row `routes` and go to a private row, `prices`, that only
+     the admin account can read or change.
+   - Then run the two checks written at the end of the file. The first should give `prices_public` false,
+     `prices_left_in_the_public_row` false, `file_limit_rule` 1 and `list_limit_trigger` 1. The second should
+     give `new_lists` 3, `new_tables_with_rules` 4, `swipe_tidy_trigger` 1 and `visitors_can_ask_for_friends` false.
+3. **Your own prices.** The built-in prices of the destinations are no longer in the site's files. If you want
+   them back, for the admin account alone, run your private prices script now. It is kept outside the repository
+   and must stay there.
+4. **Site.** Upload the new files to a branch, wait for the **tests** check on GitHub to go green, then merge.
+   Keep your own lines in `config.js`, and set `contact` there: the privacy note shows a warning while it is empty.
+5. **Check.** Open the site. The line at the foot of the page should read **Version 4.0.0**. Sign in as yourself:
+   you land on your profile; your trips, flight log and bucket list are all there; the route planner inside Next
+   shows your prices. Sign in with a second account: it has no route planner and sees no price anywhere.
+
+Run the script when you switch the site, not days before. Once the script has run, the 3.x site shows a default
+price (100 a night, 60 taxes) for a destination you had edited, because that price is no longer in the public row.
+
+**If something is red**
+
+- *The script stops with an error.* Nothing was changed. Copy the message, stop, and ask before trying anything
+  else. If it says the accounts tables are not here, run `db/3.0-accounts.sql` and `db/3.1-lists.sql` first.
+- *A check gives another value.* Do not upload the site. Run `db/show-database-structure.sql` and keep its
+  printout with the values you got.
+- *The tests on GitHub are red.* Do not merge. The site people use is unchanged until you do.
+- *The site looks wrong after the upload.* Put the 3.x files back. They work on the database as the script
+  leaves it, with the default prices described above. Nothing people saved is lost by going back.
+
+**How to undo**
+
+The end of `db/4.0-profile.sql` has the undo notes. Read them before using them.
+
+- Sections 2 and 3 (the limits on files and lists) can be undone without losing anything.
+- Undoing sections 4 to 9 **deletes** every friendship, friend link, summary and swipe answer, and every
+  person's objectives, home city and settings. Do it only if you mean to remove those features and their data.
+- Section 1 (the prices) is not undone by a script. The figures are safe in the private row; putting them back
+  in the public row would publish them again.
+
+**What removes data from now on.** Running the script deletes nothing. Three of its rules remove rows later, each
+only as the direct result of something a person does: taking a place out of a trip removes the swipe answers about
+that place; deleting a trip removes its swipe answers, as it removes its plan and bookings; ending a friendship
+removes the row for that pair. Deleting an account removes that person's friend link, friendships, summary and
+swipe answers with everything else.
+
+## What is new in 4.0
+
+The full list is in [CHANGES-4.0.md](CHANGES-4.0.md). For the person running the site:
+
+- **Staff-travel figures are private.** They are in the row `prices` of `site_data`, readable by the admin
+  account only. The public file `data/destinations.js` carries no price and no tax. The figures remain in the
+  history of the repository: rewriting the history is your decision.
+- **A limit on what an account stores:** 200 MB of attached files in all, 8 MB a file, and 200,000 bytes for each
+  list. Files already attached stay, even over the limit. Account, "Your data", shows a person how much they use.
+- **Friends.** People become friends by link and see each other's summary, never trips, bookings or email
+  addresses. A person has 200 friends at most.
+- **Places** is shown to the admin's circle only: the accounts that opened the admin's wishlist link.
+- **Fonts are part of the site** (`vendor/fonts/`). No page loads anything from Google Fonts.
+- **The privacy note is rewritten for a public site.** It is a draft: you answer for it. Read it against what is
+  switched on in your project.
+- **Deleting an account** from the app also removes the person's friend link, friendships, summary and swipe answers.
+
+## Seeing and removing an account
+
+There is no screen in the app that lists the accounts. It is done in Supabase.
+
+1. **See the accounts:** Authentication → Users. Each line has the email address and the user id.
+2. **Before removing one, note its trips.** Attached files are kept in Storage under the id of each trip, and the
+   trips go when the account goes. In SQL Editor run, with the user id in place of the dots:
+   `select id from public.trips where owner = '…';`
+3. **Remove the files:** Storage → `trip-files`. Delete the folder named after each trip id from step 2.
+4. **Remove the account:** Authentication → Users → the person → Delete user. Their trips, plans, bookings,
+   flight log, lists, links, friendships, friend link, summary and swipe answers go with it.
+5. **If the account is already gone** and files were left: the folders in `trip-files` whose name is not the id of
+   any trip in `public.trips` belong to nobody. They can be deleted.
+
+A person who deletes their own account in the app has their files removed first, by the app. Step 5 covers the
+case where that did not finish.
 
 ## Updating to version 3.0
 
@@ -99,7 +197,7 @@ The full list is in [CHANGES-3.1.md](CHANGES-3.1.md).
   fit your case: you are the one answering for it.
 - **Gone:** personal links and travel-companion passwords, the friends' picks panel, the backup code in Plan.
 
-## What was new in 2.0## What is new in 2.0
+## What was new in 2.0
 
 **Plan**
 
@@ -186,8 +284,10 @@ figures. The app does not invent them: Manage country data lists them so that yo
 
 - Your Supabase project: everything people save, and their email addresses.
 - Cloudflare Turnstile or hCaptcha, when the bot check is on: at sign-up, sign-in and password reset.
-- OpenStreetMap and Esri: the map tiles you look at.
-- Google Fonts: the typefaces.
+- OpenStreetMap (`tile.openstreetmap.org`): the map tiles you look at in Next, in Guides and in the flight log.
+  Esri (`services.arcgisonline.com`): map tiles in Next. The globe and the tap map of the profile use no tiles.
+- Nothing for fonts: the typefaces are files of the site (`vendor/fonts/`).
+- Nothing for the pictures to share: they are drawn on the device and handed to the phone's share sheet.
 - Google Maps, Wikipedia, gov.uk, Viaggiare Sicuri, WhatsApp: only when you press one of their links.
 - Frankfurter (`api.frankfurter.dev`): only when you press **Get today's rate**, and only the two currency codes.
   It needs no account and, by its own statement, keeps no logs.
@@ -201,13 +301,19 @@ figures. The app does not invent them: Manage country data lists them so that yo
 - **Two people editing at once.** A save replaces the whole plan or the whole trip, so if two people change the
   same trip in the same minutes, the later save wins.
 - **No undo.** Removing and deleting ask first, and that is all.
-- **Anyone can register.** There is no limit on how much an account saves, and no screen in the app listing the
-  accounts: see and remove them in Supabase under Authentication → Users. Deleting a person there removes their
+- **Anyone can register.** Each account can attach 200 MB of files, 8 MB a file. There is no limit on the number
+  of trips, and no screen in the app listing the accounts: see
+  [Seeing and removing an account](#seeing-and-removing-an-account). Deleting a person in Supabase removes their
   data but not their attached files, which stay in Storage → trip-files until you delete them.
-- **You can reach other people's data** through Supabase, as the operator of the database. The privacy note says so.
+- **The file limit can be passed by one file.** If Storage asks the database before it knows a file's size, the
+  rule can only refuse once 200 MB is already used. This has not run on Supabase itself yet.
+- **You can reach other people's data** through Supabase, as the operator of the database. The privacy note says
+  so. The admin account inside the app cannot: the rules give it nothing of other people's.
+- **Map tiles come from OpenStreetMap's own servers.** That is fine for a few people. Choose a tile provider
+  before traffic grows.
 - **A PDF ticket** opens in a new browser tab.
 - **Flight backups.** The flight log's backup is a CSV, and the import reads only the original JSON file.
-- **Leave days** in the year planner count Monday to Friday; bank holidays are not taken off.
+- **The year planner** was taken out of the page in December 2026. What was saved in it is kept, untouched.
 
 ## For developers
 
@@ -215,20 +321,27 @@ Working on the code? Start with [HANDOVER.md](HANDOVER.md) (how it is built, the
 should go) and [BACKLOG.md](BACKLOG.md) (what is next, what was rejected).
 
 ```
-index.html            Explore and Plan (map data, the 200 destinations and both scripts are inside the page)
-account.js            the account window shared by every page: sign in, sign up, reset, profile, delete
+index.html            the front page for a visitor, and Next (markup and styles only; its scripts are files)
+profile/              Been: index.html, profile.js (the profile page)
+nav.js, tc.css        the Been / Next / Plan bar and the shared 4.0 look
+globe.js, tapmap.js   the globe and the map of countries to tap (no tiles)
+friends.js, share.js, swipe.js, visitor.js   friends and the board, pictures to share, the bucket-list swipe, the front page
+plan.js, mylist.js, map.js   the route planner and Places, the bucket list, the month map
+account.js            the account window shared by every page: sign in, sign up, reset, name, your data, download, delete
 privacy.html          the privacy note
-lib.js                small pure functions shared by Plan and Guides: fit rule, dates, sunset, route order, timetable
+lib.js                pure functions shared by the pages: dates, sunset, route order, totals, objectives, stamps, the globe's projection
 version.js            the version number, read by the pages and by the service worker
 theme.js              light / dark / same as device
-guide/                index.html, engine.js (everything about trips), styles.css (shared with Flights)
+guide/                index.html, engine.js (everything about trips), styles.css (shared with the other pages)
 flights/              index.html, flights.js, airports.js, countries.js
 sw.js                 service worker: site files network-first, viewed map tiles and saved tickets kept
-db/3.0-accounts.sql   the database for version 3.0: accounts, ownership rules, links (includes the 2.0 additions)
-db/3.0-retire-links.sql  the last step: switches the old personal links off
+db/3.0-accounts.sql   accounts, ownership rules, links (includes the 2.0 additions)
+db/3.1-lists.sql      two functions for shared lists
+db/4.0-profile.sql    private prices, storage limits, objectives and settings, friends, summaries, swipes
+db/3.0-retire-links.sql  switches the old personal links off
 db/show-database-structure.sql  read-only: prints tables, rules and functions, to check or to ask for help
-vendor/               Leaflet, supabase-js, SortableJS (see vendor/THIRD_PARTY.md)
-tests/web/            lib.test.js (logic), smoke.js + harness.js + fake-supabase.js (browser)
+vendor/               Leaflet, supabase-js, SortableJS, the fonts (see vendor/THIRD_PARTY.md)
+tests/web/            lib, world, share, friends and public tests (logic); smoke.js + harness.js + fake-supabase.js (browser)
 tests/db/             accounts.test.mjs: the database scripts on a real Postgres engine (PGlite), from fixture.sql
 ```
 
@@ -243,7 +356,7 @@ node --test tests/db/*.test.mjs      # database rules: needs PGlite (npm i -D @e
 The browser test serves this folder on a local port and swaps `vendor/supabase.js` for a stand-in that keeps its
 "database" in the test browser. It never contacts your Supabase project.
 
-Releasing a new version: change the number in `version.js`. Nothing else.
+Releasing a new version: change the number in `version.js`, add a `CHANGES-x.y.md`, and update this file.
 
 Rules the code keeps:
 

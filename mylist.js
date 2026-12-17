@@ -1,6 +1,17 @@
-/* Explore, "My list": a person's bucket list with what the app knows about each place.
+/* Next: a person's bucket list with what the app knows about each place, opening on "When to go".
    For every entry with a country, a pin or a city: the best months, whether now is a good time, safety, cost,
-   the UK travel advice link and the flight time from London. A map of the list, and a "When to go" grid.
+   the UK travel advice link and the flight time from the person's home city. A map of the list, the entries in
+   three groups (good in the coming three months, later in the year, season not known: TCLib.seasonSplit), and
+   the year at a glance.
+
+   4.0: the views inside Next are links drawn with TCNav.subtabs: When to go (#map), Swipe (#swipe, swipe.js),
+   By month (#month, the world map of map.js), and Route planner (the admin) or Places (the admin's circle) at
+   #routes. Who gets the last one is the database's answer, read through TCPlan.admin() and TCPlan.places().
+   The flight time is "about", from the home city in user_data.settings (home_lat, home_lon, home_name): with no
+   home city there is no time at all, and one link "Set your home city". Nothing is measured from London.
+   Device: writes localStorage 'tc-best' ({ entryId: '010000000000' }, the best months of each entry, which the
+   profile's "Next up" reads); reads 'tc-profile' (the profile's saved copy) for the home city before the account
+   answers. Both are wiped at sign-out by account.js.
 
    The list itself is kept by plan.js (user_data.bucket); this file reads and writes it through window.TCPlan.
    Figures come from window.TripCompass (map.js) and, for a city, from its destination. Shapes come from TCWorld.
@@ -10,6 +21,7 @@
               country = a shape's name; lat/lon = a pin (first = its name); code = one of the cities. All optional.
               stops = further places of the same entry, [{ lat, lon, country, name }], for a trip through several places.
               best = the months the person says are best (twelve 0s and 1s), in place of the app's; note = a line of their own.
+              doneOn = the day it was ticked done ('YYYY-MM-DD'); both = the names of the people it was copied from by swiping.
    The places of an entry can be typed as pins, or pasted: an assistant's answer, Google Maps links or an export
    (TCLib.parsePlaces). Pasted text is data: it is checked, cut to length and escaped like everything else.
    "Plan this trip" hands the places to the trip form through sessionStorage (tc-newtrip), on this device only. */
@@ -17,7 +29,7 @@
 'use strict';
 var P = window.TCPlan, tc = window.TripCompass, W = window.TCWorld, Lib = window.TCLib;
 var $ = function (id) { return document.getElementById(id); };
-var tabs = $('ex-tabs'), pane = $('mylist'), month = $('app');
+var tabs = $('next-tabs'), pane = $('mylist'), month = $('app'), deck = $('swipe');
 if (!tabs || !pane || !month) return;
 if (!P || P.guest || !Lib) return;                       // not signed in: Explore is the month map alone, as before
 
@@ -34,6 +46,13 @@ var shapes = W ? W.shapes().filter(function (s) { return s.name !== 'Antarctica'
 var isShape = {}; shapes.forEach(function (s) { isShape[s.name] = 1; });
 var sort = 'soon', editing = '', pts = [], pinMode = false, map = null, layer = null, pins = null, note = '', best = '000000000000';
 var MAXP = 20;   // places in one entry
+var HOME = null;   // the person's home city, { at: [lat, lon], name }, from user_data.settings; null = none set
+var VIEW = 'when'; // the view of Next that is open: when, swipe, month
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function homeOf(s) {
+  if (!s || typeof s.home_lat !== 'number' || typeof s.home_lon !== 'number' || Math.abs(s.home_lat) > 90 || Math.abs(s.home_lon) > 180) return null;
+  return { at: [s.home_lat, s.home_lon], name: String(s.home_name || s.home || 'home').slice(0, 60) };
+}
 function placesOf(x) {
   var out = []; if (typeof x.lat === 'number') out.push({ name: x.first || '', lat: x.lat, lon: x.lon });
   (x.stops || []).forEach(function (s) { out.push({ name: s.name || '', lat: s.lat, lon: s.lon }); });
@@ -59,8 +78,9 @@ function facts(x) {
   if (c && tc) {
     f.safety = tc.safety[c] || null; f.cost = tc.costTier ? tc.costTier(c) : null; f.nogo = !!(tc.noTravel && tc.noTravel.has(c)); f.url = (tc.fcdoURL && tc.fcdoURL(c)) || '';
   }
-  if (d) f.mins = d.m;
-  else if (tc && tc.minutesFromLondon) f.mins = typeof x.lat === 'number' ? tc.minutesFromLondon(x.lat, x.lon) : c ? tc.minutesFromLondon(c) : null;
+  // Flight time: from the person's home city, by great-circle distance to the pin, or to the country's main city. No home city, no time.
+  var at = typeof x.lat === 'number' ? [x.lat, x.lon] : c && tc && tc.cityPoint ? tc.cityPoint(c) : null;
+  if (HOME && at) { var far = Lib.km(HOME.at, at); if (far >= 100) { f.mins = Lib.flightMinutes(far); f.about = Lib.aboutFlight(far); } }
   // A trip through several countries: the months that are good in every one, and the highest risk and cost.
   f.all = countries(x); f.shared = false;
   if (f.all.length > 1) {
@@ -73,7 +93,6 @@ function facts(x) {
   if (typeof x.best === 'string' && /^[01]{12}$/.test(x.best) && x.best.indexOf('1') >= 0) { f.best = x.best; f.own = true; f.wait = Lib.monthsUntil(x.best, new Date().getMonth()); }
   return f;
 }
-function dur(m) { var h = Math.floor(m / 60), r = Math.round(m % 60); return h + 'h' + (r ? ' ' + (r < 10 ? '0' : '') + r + 'm' : ''); }
 function whereOf(x, f) { return f.all.length > 1 ? f.all.map(show).join(' · ') : f.city ? f.city + ', ' + show(f.country) : f.country ? show(f.country) + (x.place ? ' · ' + x.place : '') : x.place || ''; }
 // The same figures in one line, for a list someone shared (plan.js shows it under Sharing).
 function line(x) {
@@ -81,7 +100,7 @@ function line(x) {
   if (f.best) out.push('Best in ' + Lib.monthRanges(f.best, SHORT));
   if (f.safety) out.push(RISK[f.safety.l]);
   if (f.cost) out.push(f.cost.label + ' cost');
-  if (f.mins != null) out.push('about ' + dur(f.mins) + ' from London');
+  if (f.mins != null) out.push(f.about + ' from ' + HOME.name);
   return out.join(' · ');
 }
 // What the app knows about an entry, as the inside of a card. Used for the person's own list and for a list shared with them.
@@ -95,7 +114,7 @@ function body(x, f) {
       + '<div><dt>Now</dt><dd' + (f.wait === 0 ? ' class="good"' : '') + '>' + (f.wait === 0 ? 'A good time to go' : 'Better from ' + MONTHS[(new Date().getMonth() + f.wait) % 12]) + '</dd></div>';
     if (f.safety) h += '<div><dt>Safety</dt><dd>' + RISK[f.safety.l].replace(' risk', '') + ' risk, ' + f.safety.l + '/5</dd></div>';
     if (f.cost) h += '<div><dt>Cost</dt><dd>' + esc(f.cost.label) + '</dd></div>';
-    if (f.mins != null) h += '<div><dt>Flight from London</dt><dd>about ' + dur(f.mins) + '</dd></div>';
+    if (f.mins != null) h += '<div><dt>Flight from ' + esc(HOME.name) + '</dt><dd>' + esc(f.about) + '</dd></div>';
     h += '</dl>';
     if (f.all.length > 1) h += '<details class="mlby"><summary>By country</summary><p class="mlnote">' + (f.own ? 'The months are the ones chosen for this entry' : f.shared ? 'Months that are good at every stop' : 'No month is good at every stop: the months are for ' + esc(show(f.all[0]))) + '; the highest risk and cost of the ' + f.all.length + ' countries.</p>'
       + f.all.map(function (n) { return '<p class="mlstop"><b>' + esc(show(n)) + '</b> ' + esc(line({ country: n })) + '</p>'; }).join('') + '</details>';
@@ -105,9 +124,11 @@ function body(x, f) {
   return h;
 }
 function card(x) {
-  var f = facts(x), where = whereOf(x, f), h = '<li class="mlcard' + (x.done ? ' done' : '') + '"><label class="mlhead"><input type="checkbox" data-done="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + ' aria-label="Done">'
+  var f = facts(x), where = whereOf(x, f), h = '<li class="mlcard' + (x.done ? ' done' : '') + '" data-id="' + esc(x.id) + '"><label class="mlhead"><input type="checkbox" data-done="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + ' aria-label="Done">'
     + '<span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></label>';
+  if (x.both && x.both.length) h += '<p class="mlboth">Wanted by you and ' + esc(x.both.join(', ')) + '</p>';
   h += body(x, f);
+  if (!f.best && !x.done) h += '<p class="mlnote">No season data for this entry yet.</p>';
   // what the people who opened the link to this list said about the entry
   var pk = (P.picksOnMine ? P.picksOnMine() : {})[x.id];
   if (pk && (pk.i.length || pk.x.length)) h += '<span class="wchips">' + pk.i.map(function (n) { return '<i class="wchip t" title="' + esc(n) + ': Interested">' + esc(n) + ' \u2605</i>'; }).join('')
@@ -150,11 +171,28 @@ function ordered(list) {
 
 // ---------- the page ----------
 function render() {
-  var list = P.bucket(), rows = ordered(list);
-  $('ml-list').innerHTML = rows.length ? rows.map(card).join('')
-    : '<li class="empty">Your bucket list is empty. Press Add new destination, or tap a country on the map, and the app shows when to go, how safe it is, what it costs and how far it is.</li>';
+  var list = P.bucket(), rows = ordered(list), now = new Date().getMonth(), F = {}, cache = {};
+  list.forEach(function (x) { F[x.id] = facts(x); if (F[x.id].best) cache[x.id] = F[x.id].best; });
+  try { localStorage.setItem('tc-best', JSON.stringify(cache)); } catch (e) { }   // the profile's "Next up" reads it
+  // "When to go": the entries not yet done, split by how soon their best month comes. Inside a group the chosen order stands.
+  var open = rows.filter(function (x) { return !x.done; }), done = rows.filter(function (x) { return x.done; });
+  var split = Lib.seasonSplit(open.map(function (x) { return { id: x.id, best: F[x.id].best || '' }; }), now), byId = {};
+  open.forEach(function (x) { byId[x.id] = x; });
+  var pick = function (part) { var ids = {}; part.forEach(function (e) { ids[e.id] = 1; }); return sort === 'soon' ? part.map(function (e) { return byId[e.id]; }) : open.filter(function (x) { return ids[x.id]; }); };
+  var names = Lib.comingMonths(now).map(function (m) { return MONTHS[m]; });
+  var group = function (key, title, sub, items) { return items.length ? '<section data-group="' + key + '"><h2 class="mlh">' + esc(title) + '</h2>' + (sub ? '<p class="mlsub">' + esc(sub) + '</p>' : '') + '<ul class="mllist">' + items.map(card).join('') + '</ul></section>' : ''; };
+  $('ml-list').innerHTML = rows.length
+    ? group('soon', 'Good in ' + names[0] + ', ' + names[1] + ' and ' + names[2], '', pick(split.soon))
+      + group('later', 'Later in the year', '', pick(split.later))
+      + group('unknown', 'Season not known', 'Add a country or your own best months to an entry and it moves up.', pick(split.unknown))
+      + group('done', 'Done', '', done)
+    : '<p class="empty">Your bucket list is empty. Press Add new destination, or tap a country on the map, and the app shows when to go, how safe it is and what it costs.</p>';
   $('ml-sortwrap').hidden = list.length < 2;
-  var timed = rows.filter(function (x) { return !x.done && facts(x).best; }), now = new Date().getMonth();
+  var farOpt = $('ml-sort').querySelector('option[value="far"]'); if (farOpt) farOpt.hidden = farOpt.disabled = !HOME;
+  if (!HOME && sort === 'far') { sort = 'soon'; $('ml-sort').value = 'soon'; }
+  $('ml-home').hidden = !!HOME || !list.length;
+  $('ml-farnote').textContent = HOME ? 'Flight time is an estimate from ' + HOME.name + ', by straight-line distance.' : '';
+  var timed = open.filter(function (x) { return F[x.id].best; });
   $('ml-whenwrap').hidden = !timed.length;
   $('ml-when').innerHTML = '<div class="wrow whead"><span></span>' + MON.map(function (m, i) { return '<i' + (i === now ? ' class="now"' : '') + ' title="' + MONTHS[i] + '">' + m + '</i>'; }).join('') + '</div>'
     + timed.map(function (x) { var f = facts(x); return '<div class="wrow"><span>' + esc(x.text) + '</span>' + f.best.split('').map(function (c, i) { return '<i class="' + (c === '1' ? 'on' : '') + (i === now ? ' now' : '') + '" title="' + MONTHS[i] + (c === '1' ? ': a good month' : '') + '"></i>'; }).join('') + '</div>'; }).join('');
@@ -271,13 +309,37 @@ function offer(name, at) {
   window.L.popup().setLatLng(at).setContent(box).openOn(map);
 }
 
-// ---------- the two tabs of Explore ----------
+// ---------- the views of Next ----------
+function drawTabs() {
+  var items = [{ id: 'when', label: 'When to go', href: '#map' }, { id: 'swipe', label: 'Swipe', href: '#swipe' }, { id: 'month', label: 'By month', href: '#month' }];
+  if (P.admin && P.admin()) items.push({ id: 'routes', label: 'Route planner', href: '#routes' });       // the admin's own tool
+  else if (P.places && P.places()) items.push({ id: 'routes', label: 'Places', href: '#routes' });       // the admin's circle; the database says who
+  var view = document.body.getAttribute('data-view');
+  if (window.TCNav) window.TCNav.subtabs(tabs, items, view === 'routes' ? 'routes' : VIEW);
+  var home = view === 'home';
+  if ($('next-tabwrap')) $('next-tabwrap').hidden = home;
+  if ($('next-foot')) $('next-foot').hidden = home;
+}
 function showTab(v) {
-  var isList = v !== 'month';
-  pane.hidden = !isList; month.hidden = isList;
-  Array.prototype.forEach.call(tabs.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === (isList ? 'list' : 'month'))); });
-  if (isList) { render(); if (map) map.invalidateSize(); }
-  else if (tc && tc.map) { tc.map.invalidateSize(); }
+  VIEW = v === 'month' || v === 'swipe' ? v : 'when';
+  pane.hidden = VIEW !== 'when'; month.hidden = VIEW !== 'month'; if (deck) deck.hidden = VIEW !== 'swipe';
+  if (VIEW === 'when') { render(); if (map) map.invalidateSize(); }
+  else if (VIEW === 'month') { if (tc && tc.map) tc.map.invalidateSize(); }
+  else if (window.TCSwipe) window.TCSwipe.show(deck);
+  drawTabs();
+}
+// The home city: first from the profile's saved copy on this device, then from the account.
+function setHome(h) {
+  var was = HOME ? HOME.at.join() + HOME.name : '', now = h ? h.at.join() + h.name : '';
+  HOME = h; if (tc && tc.setHome) tc.setHome(h);
+  if (was !== now && !pane.hidden) render();
+}
+var asked = false;
+function loadHome() {
+  var sb = P.sb && P.sb(), uid = P.uid && P.uid();
+  if (!HOME) { var c = lsGet('tc-profile'); if (c && c.settings && (!uid || c.uid === uid)) setHome(homeOf(c.settings)); }
+  if (asked || !sb || !uid) return; asked = true;
+  sb.from('user_data').select('settings').maybeSingle().then(function (r) { if (!r.error) setHome(homeOf(r.data && r.data.settings)); }, function () { });   // an old database has no settings: no home city, no flight time
 }
 
 // ---------- start ----------
@@ -327,7 +389,8 @@ $('ml-pin').onclick = function () { setPinMode(!pinMode); if (pinMode && $('ml-m
 $('ml-sort').onchange = function () { sort = $('ml-sort').value; render(); };
 $('ml-list').addEventListener('change', function (e) {
   var c = e.target.closest('[data-done]'); if (!c) return;
-  var list = P.bucket().slice(); list.forEach(function (x) { if (x.id === c.getAttribute('data-done')) x.done = c.checked; }); note = ''; P.setBucket(list, '');
+  var list = P.bucket().slice(), today = new Date(), day = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+  list.forEach(function (x) { if (x.id === c.getAttribute('data-done')) { x.done = c.checked; if (c.checked) x.doneOn = day; else delete x.doneOn; } }); note = ''; P.setBucket(list, '');
 });
 $('ml-list').addEventListener('click', function (e) {
   var a = e.target.closest('a[data-plan]');
@@ -340,11 +403,12 @@ $('ml-list').addEventListener('click', function (e) {
   if (b.hasAttribute('data-edit')) edit(b.getAttribute('data-edit'));
   if (b.hasAttribute('data-rm')) { var id = b.getAttribute('data-rm'), x = P.bucket().filter(function (y) { return y.id === id; })[0]; if (!x || !confirm('Remove "' + x.text + '" from your bucket list?')) return; if (editing === id) resetForm(); note = 'Removed.'; P.setBucket(P.bucket().filter(function (y) { return y.id !== id; }), 'Removed.'); }
 });
-tabs.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) showTab(b.getAttribute('data-v')); });
-tabs.hidden = false;
 drawBest();
-if ($('home-explore')) $('home-explore').textContent = 'Your bucket list: when to go, how safe, what it costs and how far.';
-window.TCMyList = { render: function () { if (!pane.hidden) render(); }, say: say, line: line, shown: function () { showTab(pane.hidden && !month.hidden ? 'month' : 'list'); } };
-showTab('list');
+// facts, whereOf and copyOf are for swipe.js: the same figures and the same copy as "Add to my list".
+window.TCMyList = { render: function () { if (!pane.hidden) render(); if (window.TCSwipe && deck && !deck.hidden) window.TCSwipe.show(deck); }, say: say, line: line, facts: facts, whereOf: whereOf, copyOf: copyOf,
+  shown: function (v) { showTab(v === 'swipe' || v === 'month' ? v : 'when'); } };
+window.addEventListener('tc-plan', function () { loadHome(); drawTabs(); if (VIEW === 'swipe' && window.TCSwipe && deck) window.TCSwipe.show(deck); });
+loadHome();
+showTab(location.hash.slice(1));
 if (P.redrawSharing) P.redrawSharing();   // lists shared with this person may have been drawn before this file loaded: add their figures
 })();

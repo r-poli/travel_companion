@@ -9,7 +9,7 @@
 
 One app for one person's photo archive on Windows: backup, viewing, map and trips. It
 replaces three older ad-hoc tools (a backup script, a one-off folder reorganiser and a
-single-HTML viewer). README.md is the end-user guide and has a "For developers" section;
+single-HTML viewer). PHOTOATLAS.md (called README.md until 15 December 2026, and still called "the README" below) is the end-user guide and has a "For developers" section;
 this file is the full developer context.
 
 **This file is public** (it is in the repository). It must not hold anything personal: no
