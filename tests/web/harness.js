@@ -112,21 +112,7 @@ const seeds = { main, world: o => '(' + world.toString() + ')(' + JSON.stringify
    Each one works out what the page should show from the stand-in database and the shared logic (lib.js), reads what
    the page does show, and returns both. They use nothing but window, document and localStorage. */
 const inPage = {
-  // When to go: the entries of each group, against TCLib.seasonSplit for the coming months; and the cache of best months
-  groups: function () {
-    var L = window.TCLib, M = window.TCMyList, now = new Date().getMonth(), list = window.TCPlan.bucket(), out = { bad: [], want: {}, n: list.length };
-    var split = L.seasonSplit(list.filter(function (x) { return !x.done; }).map(function (x) { return { id: x.id, best: M.facts(x).best || '' }; }), now);
-    ['soon', 'later', 'unknown'].forEach(function (g) {
-      var dom = Array.prototype.map.call(document.querySelectorAll('#ml-list section[data-group="' + g + '"] li[data-id]'), function (li) { return li.getAttribute('data-id'); }), want = split[g].map(function (e) { return e.id; });
-      if (JSON.stringify(dom) !== JSON.stringify(want)) out.bad.push([g, dom, want]);
-    });
-    var names = L.comingMonths(now).map(function (m) { return L.MONTH_NAME[m]; }), h = document.querySelector('#ml-list section[data-group="soon"] h2');
-    out.heading = !h || names.every(function (n) { return h.textContent.indexOf(n) >= 0; });
-    list.forEach(function (x) { var b = M.facts(x).best; if (b) out.want[x.id] = b; });
-    out.best = JSON.parse(localStorage.getItem('tc-best') || 'null');
-    return out;
-  },
-  // Profile: the three totals, the first objective and Next up, against TCLib
+  // Profile: the three totals and the first objective, against TCLib
   profile: function (uid) {
     var d = JSON.parse(localStorage.getItem('fake-db')), L = window.TCLib, cont = {}; String(window.COUNTRIES).split('\n').forEach(function (l) { var p = l.split('|'); if (p.length === 3) cont[p[0]] = p[2]; });
     var mine = function (t) { return (d[t] || []).filter(function (r) { return r.owner === uid; }); }, row = d.user_data.filter(function (r) { return r.user_id === uid; })[0];
@@ -134,9 +120,6 @@ const inPage = {
     out.totals = { want: [t.countries, t.flights, t.km], shown: Array.prototype.map.call(document.querySelectorAll('#totals b[data-n]'), function (b) { return +b.getAttribute('data-n'); }) };
     var o = (row.objectives || [])[0], el = document.querySelector('#objectives .tc-obj'), bar = el && el.querySelector('.tc-bar');
     if (o && bar) { var p = L.objectiveProgress(o, { flights: flights, visited: visited, contOf: cont, bucket: row.bucket }); out.objective = { want: [Math.round(p.fraction * 100), p.text], shown: [+bar.style.getPropertyValue('--p'), el.querySelector('b').textContent] }; }
-    var cache = JSON.parse(localStorage.getItem('tc-best') || '{}'), open = row.bucket.filter(function (x) { return !x.done; }).map(function (x) { return { id: x.id, done: false, best: /^[01]{12}$/.test(x.best || '') ? x.best : (cache[x.id] || '') }; });
-    var pick = L.nextUp(open, new Date().getMonth()), card = document.getElementById('nextup');
-    out.next = { want: pick ? pick.id : null, shown: card ? card.getAttribute('data-entry') : null };
     return out;
   },
   // Friends board: the rows on the page against TCLib.rankBoard for one key ('countries', 'km_year', ...)
@@ -151,8 +134,6 @@ const inPage = {
     var shown = Array.prototype.map.call(document.querySelectorAll('#frBoard li'), function (li) { var n = li.querySelector('.tc-fr-name'), you = !!n.querySelector('.tc-fr-you'), c = n.cloneNode(true); if (you) c.removeChild(c.querySelector('.tc-fr-you')); return li.getAttribute('data-rank') + '|' + c.textContent.trim() + '|' + li.getAttribute('data-value') + (you ? '|You' : ''); });
     return { want: want, shown: shown, key: document.getElementById('frBoard').getAttribute('data-key') };
   },
-  // The bucket-list swipe deck in the order the page should deal it, before any answer
-  deck: function () { return window.TCLib.swipeDeck(window.TCSwipe.cards(), {}, new Date().getMonth()).map(function (c) { return { key: c.key, text: c.entry.text }; }); },
   // Itinerary swipe, result view: the places under "Everyone wants these" against TCLib.tripSwipes
   matches: function () {
     var d = JSON.parse(localStorage.getItem('fake-db')), t = d.trips.filter(function (x) { return x.id === 'swipe-trip'; })[0], ids = t.data.catalog.slice().sort(function (a, b) { return b.stars - a.stars; }).map(function (c) { return c.id; });

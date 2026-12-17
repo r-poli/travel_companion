@@ -1,4 +1,4 @@
-/* Travel Companion: the Been / Next / Plan bar, shared by every page. A page has no bar markup of its own.
+/* Travel Companion: the main bar (My profile, Bucket list, Travel guides; ids been / next / plan), shared by every page. A page has no bar markup of its own.
 
    How a page uses it:
      <script src="nav.js" data-root="./"></script>            on a page at the root (index.html)
@@ -12,13 +12,18 @@
                      order of preference: into o.top (an element), into the element marked data-tc-topnav, as the first
                      thing in the page's .tc-band, or at the end of its .mast header. With none of those the bottom bar
                      stays on wide screens too. Calling it again replaces what it drew. When o.signed is left out it is
-                     read from localStorage['tc-signed'], the same guess index.html makes; it only chooses where "Been"
+                     read from localStorage['tc-signed'], the same guess index.html makes; it only chooses where "My profile"
                      leads (the profile, or the front page for a visitor) and decides nothing about what a person may see.
                      It also shows, to a signed-in person in Safari on an iPhone, one line on how to add the site to the
                      home screen, until they press "Got it" (see installHint below).
    TCNav.subtabs(el, items, current)
                      fills el with a row of links, the tabs inside one section. items: [{ id, label, href }];
                      current: the id of the one that is open. Uses the .tabs / .tab look of guide/styles.css.
+   TCNav.profileTabs(el, current, here, friends)
+                     the tabs inside My profile, the same on every page of the section: Profile, Flight log, Countries,
+                     Friends. current: 'profile' | 'flights' | 'countries' | 'friends'. here: 'profile' on the profile page,
+                     'flights' on the flight log page (which also shows Countries), so a tab of the page itself is a
+                     #link and does not reload it. friends: false leaves the Friends tab out.
    TCNav.links(signed)   the three addresses, { been, next, plan }, relative to the page.
    TCNav.icon(name)      an inline SVG line drawing (1.8 px stroke): 'been', 'next', 'plan', 'plane', 'share', 'more'.
 
@@ -53,7 +58,7 @@ function icon(name) {
 
 function guess() { try { return root.localStorage.getItem('tc-signed') === '1'; } catch (e) { return false; } }
 function links(signed) { return { been: signed ? ROOT + 'profile/' : ROOT, next: ROOT + 'index.html#map', plan: ROOT + 'guide/' }; }
-var ITEMS = [['been', 'Been'], ['next', 'Next'], ['plan', 'Plan']];
+var ITEMS = [['been', 'My profile'], ['next', 'Bucket list'], ['plan', 'Travel guides']];   // the names people see; the ids been / next / plan stay in the code
 
 function bar(cls, o, to) {
   var nav = doc.createElement('nav');
@@ -122,5 +127,16 @@ function subtabs(el, items, current) {
   });
 }
 
-root.TCNav = { render: render, subtabs: subtabs, links: links, icon: icon, root: ROOT };
+function profileTabs(el, current, here, friends) {
+  if (!el) return;
+  var p = here === 'profile', f = here === 'flights';
+  el.setAttribute('aria-label', 'In My profile'); el.classList.add('tc-subtabs-4');   // four tabs: they share one row on a phone (tc.css)
+  var items = [{ id: 'profile', label: 'Profile', href: p ? '#profile' : ROOT + 'profile/' },
+    { id: 'flights', label: 'Flight log', href: f ? '#log' : ROOT + 'flights/' },
+    { id: 'countries', label: 'Countries', href: f ? '#countries' : ROOT + 'flights/#countries' }];
+  if (friends !== false) items.push({ id: 'friends', label: 'Friends', href: p ? '#friends' : ROOT + 'profile/#friends' });
+  subtabs(el, items, current);
+}
+
+root.TCNav = { render: render, subtabs: subtabs, profileTabs: profileTabs, links: links, icon: icon, root: ROOT };
 })(typeof self !== 'undefined' ? self : this);

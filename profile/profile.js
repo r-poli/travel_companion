@@ -1,5 +1,5 @@
-/* Travel Companion: the profile, the home of Been. A signed-in person sees their own globe, totals, objectives,
-   stamps and the next place on their bucket list. Everything is worked out on this device (TCLib) from what the
+/* Travel Companion: the profile, the first page of My profile. A signed-in person sees their own globe, totals,
+   objectives, stamps and a few milestones of their flying. Everything is worked out on this device (TCLib) from what the
    person already saved: flights, visited countries (their own rows) and their row of user_data. Who may read what
    is decided by the database, never here.
 
@@ -8,13 +8,13 @@
             flight log does), and summary_save(p) with the figures friends read (best effort).
    Device:  localStorage 'tc-profile' (the last data drawn, so the profile opens without a connection) and
             'tc-stamps-seen' (which stamps were already shown, so a new one lands once); both hold something about
-            the person and must go at sign-out. sessionStorage 'tc-newtrip' as mylist.js writes it ("Plan this trip").
-            Reads localStorage 'tc-best' ({ entryId: '010000000000' }), written by the Next page.
+            the person and must go at sign-out. (Since the "Next up" card went, this page no longer reads 'tc-best'
+            nor writes 'tc-newtrip': the Bucket list page still does both.)
    Visitor: window.TCVisitor.merge(sb, uid) (visitor.js) runs once after sign-in: the countries ticked on the front
             page before the account existed are added to visited_countries. Nothing is ever removed by it.
    Hooks:   window.TCShare.open(data)             the Share button shows only when share.js is loaded
             window.TCFriends.mount(el, ctx)       the Friends tab shows only when friends.js is loaded
-   Tests:   window.TCProfile = { data(), summary(), redraw() }
+   Tests:   window.TCProfile = { data(), summary(), redraw(), reload(), milestones(flights, homeAt, year), globeOpts() }
 
    Everything shown that comes from the database, the device or a person is escaped with esc(). */
 (function () {
@@ -152,25 +152,6 @@ function home() {
   var a = airports().by[code], lat = typeof s.home_lat === 'number' ? s.home_lat : a ? a.lat : null, lon = typeof s.home_lon === 'number' ? s.home_lon : a ? a.lon : null;
   return { code: code, name: typeof s.home_name === 'string' && s.home_name ? s.home_name : a ? (a.city || a.name) : '', at: typeof lat === 'number' && typeof lon === 'number' && isFinite(lat) && isFinite(lon) ? [lat, lon] : null };
 }
-function placesOf(x) {   // as mylist.js: the entry's own pin first, then its stops
-  var out = []; if (typeof x.lat === 'number' && typeof x.lon === 'number') out.push({ name: x.first || '', lat: x.lat, lon: x.lon });
-  (Array.isArray(x.stops) ? x.stops : []).forEach(function (s) { if (s && typeof s.lat === 'number' && typeof s.lon === 'number') out.push({ name: s.name || '', lat: s.lat, lon: s.lon }); });
-  return out;
-}
-var okBest = function (b) { return typeof b === 'string' && /^[01]{12}$/.test(b) && b.indexOf('1') >= 0; };
-// An entry's best months: its own, else what the Next page worked out and kept on this device, else not known.
-function bestOf(x) { if (okBest(x.best)) return x.best; var c = lsGet('tc-best'); return c && typeof c === 'object' && okBest(c[x.id]) ? c[x.id] : ''; }
-function nextEntry() {
-  var open = S.bucket.filter(function (x) { return x && !x.done; }), m = new Date().getMonth();
-  var pick = L.nextUp(open.map(function (x) { return { id: x.id, best: bestOf(x), done: false, x: x }; }), m);
-  return pick ? { x: pick.x, best: pick.best } : open[0] ? { x: open[0], best: '' } : null;
-}
-function entryCode(x) {
-  if (typeof x.code === 'string' && /^[A-Za-z0-9]{3}$/.test(x.code)) return x.code.toUpperCase();
-  var cc = W && typeof x.country === 'string' ? W.codeOf(x.country) : '';
-  if (cc) return L.iso3(cc);
-  return String(x.text || '').replace(/[^A-Za-zÀ-ɏ]/g, '').slice(0, 3).toUpperCase() || '---';
-}
 // Version 3.1's target on the flight log: the countries visited plus the countries of the bucket list still to go.
 function oldTarget() {
   var C = countries(), go = {}, seen = {}; if (!W) return 0;
@@ -183,15 +164,14 @@ function oldTarget() {
 }
 // What friends read (db: summary_save). The database works out the counts it can; these are the ones only the device knows.
 function summary() {
-  var t = totals(), Y = new Date().getFullYear(), stamps = L.stamps(S.visited, S.flights, airports().cc), h = home(), nx = nextEntry();
+  var t = totals(), Y = new Date().getFullYear(), stamps = L.stamps(S.visited, S.flights, airports().cc), h = home();
   var thisYear = stamps.filter(function (s) { return s.year === Y; }).map(function (s) { return s.cc; });
   return {
     continents: t.continents, countries_year: thisYear.length, continents_year: L.continentsOf(thisYear, countries().cont).length,
     stamps: stamps.slice(0, 195).map(function (s) { return { cc: s.cc, year: s.year >= 1900 && s.year <= Y + 1 ? s.year : null }; }),
     objectives: S.objectives.slice(0, 5).map(function (o) { var p = L.objectiveProgress(o, ctx()); return { label: String(p.label).slice(0, 80), value: Math.max(0, Math.min(1e9, Math.round(p.value))), target: Math.max(1, Math.min(1e9, Math.round(p.target))) }; }),
     home: h ? h.code.slice(0, 4) : '',
-    // the name of a bucket list entry reaches friends only when the person shares their bucket list with friends
-    next: nx && S.settings.share_bucket === true ? { text: String(nx.x.text || '').slice(0, 80), code: entryCode(nx.x).slice(0, 3) } : null
+    next: null   // the profile no longer names a "next" place; the field stays so the saved shape is the same
   };
 }
 function pushSummary() {
@@ -219,7 +199,7 @@ function draw() {
 }
 function nav() { if (Nav) Nav.render({ current: 'been', signed: !!S.uid }); }
 function signedOut() {
-  return '<section class="tc-card pf-signin"><h1>Been</h1><p>Been is your travel profile: the countries you have visited on a globe, your flights, your objectives and a stamp for every country. It is yours alone until you add a friend.</p>'
+  return '<section class="tc-card pf-signin"><h1>My profile</h1><p>This is your travel profile: the countries you have visited on a globe, your flights, your objectives and a stamp for every country. It is yours alone until you add a friend.</p>'
     + '<p><button type="button" class="btn primary" id="signIn">Sign in or create an account</button></p><p><a href="../">Back to the front page</a></p></section>';
 }
 function bindSignedOut() { if ($('signIn')) $('signIn').onclick = function () { if (window.TCAccount) window.TCAccount.open('signin'); }; }
@@ -231,9 +211,9 @@ function renderAcct() {
 
 // The navy band is built once and then kept up to date, so the globe's arcs draw themselves only once.
 function globeOpts() {
-  var h = home(), nx = nextEntry(), to = nx ? placesOf(nx.x)[0] : null, vis = {}, num = function (v) { return typeof v === 'number' && isFinite(v); };
+  var h = home(), vis = {}, num = function (v) { return typeof v === 'number' && isFinite(v); };
   S.visited.forEach(function (c) { vis[c] = 1; });
-  return { visited: vis, home: h && h.at ? h.at : null, next: h && h.at && to ? [h.at, [to.lat, to.lon]] : null,
+  return { visited: vis, home: h && h.at ? h.at : null,
     arcs: S.flights.filter(function (f) { return num(f.from_lat) && num(f.from_lon) && num(f.to_lat) && num(f.to_lon); }).map(function (f) { return [[f.from_lat, f.from_lon], [f.to_lat, f.to_lon]]; }) };
 }
 function band() {
@@ -268,9 +248,7 @@ function band() {
 }
 function subtabs() {
   if (!Nav || !$('subtabs')) return;
-  var items = [{ id: 'profile', label: 'Profile', href: '#profile' }, { id: 'flights', label: 'Flight log', href: '../flights/' }];
-  if (window.TCFriends) items.push({ id: 'friends', label: 'Friends', href: '#friends' });
-  Nav.subtabs($('subtabs'), items, onFriends() ? 'friends' : 'profile');
+  Nav.profileTabs($('subtabs'), onFriends() ? 'friends' : 'profile', 'profile', !!window.TCFriends);   // the same four on the flight log and Countries
 }
 // The Friends tab belongs to friends.js: this page only gives it a place and the person's data.
 function route() {
@@ -289,7 +267,8 @@ function view() {
   if (S.offline) h += '<p class="pf-offline" id="offline">You are offline, or the database cannot be reached. This is the copy kept on this device' + (S.at ? ' on ' + esc(dayOf(S.at)) : '') + '. Changes cannot be saved now.</p>';
   h += '<div class="tc-totals" id="totals">' + [['Countries', t.countries, 'main'], ['Flights', t.flights, ''], ['Km flown', t.km, '']].map(function (r) {
     return '<div' + (r[2] ? ' class="' + r[2] + '"' : '') + ' title="' + esc(fmtN(r[1]) + ' ' + r[0].toLowerCase()) + '"><b data-n="' + r[1] + '">' + esc(short(r[1])) + '</b><span>' + r[0] + '</span></div>'; }).join('') + '</div>';
-  h += '<div class="pf-cols"><div>' + objectivesHtml() + stampsHtml() + '</div><div>' + nextHtml() + '</div></div>';
+  var ms = milestonesHtml();   // on a wide screen: objectives and stamps on the left, milestones on the right; without flights the stamps move right
+  h += '<div class="pf-cols"><div>' + objectivesHtml() + (ms ? stampsHtml() : '') + '</div><div>' + (ms || stampsHtml()) + '</div></div>';
   var hm = home(), a = hm ? airports().by[hm.code] : null;
   h += '<details class="pf-more" id="more"><summary>More</summary><div class="tc-card">'
     + '<div class="pf-row"><span>Home city<small id="homeNow">' + (hm ? esc((a ? a.name : hm.name) + ' (' + hm.code + ')') : 'Not set. Flight times show once you choose one.') + '</small></span><button type="button" class="btn" id="homeBtn">' + (hm ? 'Change' : 'Choose') + '</button></div>'
@@ -330,30 +309,35 @@ function stampsHtml() {
   if (!S.offline) lsSet('tc-stamps-seen', S.visited.slice());
   return h + '</section>';
 }
-function nextHtml() {
-  var nx = nextEntry(), h = '<h2 class="tc-h">Next up</h2>';
-  if (!nx) return h + '<section class="tc-card" id="nextup"><p>Your bucket list is empty. <a href="../index.html#map" id="toNext">Add the places you want to see</a></p></section>';
-  var x = nx.x, hm = home(), to = placesOf(x)[0], m = new Date().getMonth(), wait = nx.best ? L.monthsUntil(nx.best, m) : -1, cells = [], country = typeof x.country === 'string' ? x.country : '';
-  if (nx.best) { cells.push(['Best months', L.monthRanges(nx.best, SHORT) || 'All year', 'nuBest']); cells.push(['Now', wait === 0 ? 'Good now' : 'From ' + L.MONTH_NAME[(m + wait) % 12], 'nuNow']); }
-  if (hm && hm.at && to) { var fl = L.aboutFlight(L.km(hm.at, [to.lat, to.lon])); if (fl) cells.push(['Flight', fl, 'nuFlight']); }
-  var where = country ? country + (x.place ? ' · ' + x.place : '') : (x.place || x.text);
-  var q = '../guide/?new=1&name=' + encodeURIComponent(String(x.text).slice(0, 40)) + '&city=' + encodeURIComponent(String(where).slice(0, 60));
-  if (wait >= 0) q += '&month=' + (m + wait) % 12;
-  if (typeof x.code === 'string' && /^[A-Z0-9]{3}$/.test(x.code)) q += '&dest=' + encodeURIComponent(x.code);
-  if (placesOf(x).length) q += '&from=' + encodeURIComponent(x.id);   // the places travel in sessionStorage, written when the button is pressed
-  h += '<article class="tc-pass" id="nextup" data-entry="' + esc(x.id) + '"><p class="tc-pass-top">From your bucket list</p><div class="tc-pass-route">'
-    + (hm ? '<div><b id="nuFrom">' + esc(hm.code) + '</b><span>' + esc(hm.name) + '</span></div>' : '<div><b id="nuFrom" aria-label="No home city yet">···</b><button type="button" class="tc-band-link" id="homeSet2">Set home city</button></div>')
-    + '<div class="tc-pass-line" id="nuPlane"></div><div><b id="nuTo">' + esc(entryCode(x)) + '</b><span>' + esc(country) + '</span></div></div>'
-    + '<p class="pf-pass-title" id="nuTitle">' + esc(x.text) + '</p><div class="tc-pass-tear"></div>'
-    + (cells.length ? '<dl class="tc-pass-detail' + (cells.length === 1 ? ' one' : ' two') + '">' + cells.map(function (c) { return '<div><dt>' + c[0] + '</dt><dd id="' + c[2] + '">' + esc(c[1]) + '</dd></div>'; }).join('') + '</dl>' : '')
-    + '<a class="tc-pass-btn" id="planBtn" href="' + esc(q) + '">Plan this trip</a></article>';
-  return h;
+// ---------- milestones: a few facts about the person's flying, worked out from the flight rows alone ----------
+// (They came from the flight log's Milestones tab, which is gone.) Pure: flights as this page keeps them, homeAt = [lat, lon]
+// or null, year = the current year. At most five rows of [id, label, value]; none without flights.
+function milestones(flights, homeAt, year) {
+  var fl = (flights || []).filter(function (f) { return f && f.from_code && f.to_code; }), out = [], num = function (v) { return typeof v === 'number' && isFinite(v); };
+  if (!fl.length) return out;
+  var lf = L.longestFlight(fl);
+  if (lf) out.push(['longest', 'Longest flight', lf.from_code + ' to ' + lf.to_code + ' · ' + fmtN(lf.distance_km) + ' km']);
+  var years = fl.map(L.flightYear).filter(Boolean);   // a flight saved without a date has no year
+  if (years.length) out.push(['first', 'First flight logged', String(Math.min.apply(null, years))]);
+  var cnt = {}; fl.forEach(function (f) { var k = [f.from_code, f.to_code].sort().join(' – '); cnt[k] = (cnt[k] || 0) + 1; });   // both directions count as one route
+  var top = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || a.localeCompare(b); })[0];
+  if (top && cnt[top] > 1) out.push(['route', 'Most-flown route', top + ' · ' + cnt[top] + ' flights']);
+  if (homeAt) {
+    var far = null; fl.forEach(function (f) { [[f.from_code, f.from_lat, f.from_lon], [f.to_code, f.to_lat, f.to_lon]].forEach(function (e) { if (!num(e[1]) || !num(e[2])) return; var d = L.km(homeAt, [e[1], e[2]]); if (!far || d > far[1]) far = [e[0], d]; }); });
+    if (far && far[1] >= 1) out.push(['far', 'Furthest from home', far[0] + ' · ' + fmtN(far[1]) + ' km']);
+  }
+  out.push(['year', 'Flights in ' + year, String(fl.filter(function (f) { return L.flightYear(f) === year; }).length)]);
+  return out.slice(0, 5);
+}
+function milestonesHtml() {
+  var h = home(), rows = milestones(S.flights, h && h.at ? h.at : null, new Date().getFullYear());
+  if (!rows.length) return '';
+  return '<h2 class="tc-h">Milestones</h2><section class="tc-card" id="milestones"><dl class="tc-facts">' + rows.map(function (r) { return '<div data-ms="' + r[0] + '"><dt>' + esc(r[1]) + '</dt><dd>' + esc(r[2]) + '</dd></div>'; }).join('') + '</dl></section>';
 }
 function bindView() {
   var v = $('view');
   tilt(v);
   Array.prototype.forEach.call(v.querySelectorAll('.tc-bar[data-p]'), function (b) { b.style.setProperty('--p', +b.getAttribute('data-p') || 0); });
-  if ($('nuPlane') && Nav) $('nuPlane').appendChild(Nav.icon('plane'));
   if ($('objEdit')) $('objEdit').onclick = function () { objSheet(''); };
   if ($('keepGoal')) $('keepGoal').onclick = function () {
     var n = +$('keepGoal').getAttribute('data-n'); if (S.objectives.length || !(n >= 1)) return;
@@ -361,13 +345,8 @@ function bindView() {
   };
   if ($('stampsAll')) $('stampsAll').onclick = stampsSheet;
   if ($('homeBtn')) $('homeBtn').onclick = homeSheet;
-  if ($('homeSet2')) $('homeSet2').onclick = homeSheet;
   if ($('ccBtn')) $('ccBtn').onclick = countriesSheet;
   if ($('ccBtn2')) $('ccBtn2').onclick = countriesSheet;
-  if ($('planBtn')) $('planBtn').addEventListener('click', function () {   // hand the places of this entry to the trip form, on this device only (the same shape mylist.js writes)
-    var nx = nextEntry(), it = nx ? nx.x : null, pl = it ? placesOf(it) : [];
-    try { if (it && pl.length) sessionStorage.setItem('tc-newtrip', JSON.stringify({ id: it.id, name: it.text, places: pl.map(function (p, i) { return { name: p.name || 'Stop ' + (i + 1), lat: p.lat, lon: p.lon }; }) })); else sessionStorage.removeItem('tc-newtrip'); } catch (err) { }
-  });
 }
 // The totals count up once. The page always holds the final number; with "reduce motion" nothing moves.
 function countUp() {
@@ -525,8 +504,8 @@ function homeSheet() {
 }
 
 // visitor.js is loaded here for its merge only. It also draws the bar of the main page once the document is ready
-// (with "Next" lit): this page's bar is drawn again right after it.
+// (with "Bucket list" lit): this page's bar is drawn again right after it.
 if (window.TCVisitor && Nav && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { if (!sb) Nav.render({ current: 'been', signed: false }); else if (S.uid) nav(); else Nav.render({ current: 'been' }); });
 
-window.TCProfile = { data: data, summary: summary, redraw: function () { draw(); }, reload: function () { if (S.uid && sb) load(); } };
+window.TCProfile = { data: data, summary: summary, milestones: milestones, globeOpts: globeOpts, redraw: function () { draw(); }, reload: function () { if (S.uid && sb) load(); } };
 })();

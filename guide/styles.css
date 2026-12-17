@@ -1,10 +1,10 @@
 
-/* Layout: planner per telefono. Tab fisse (Catalogo, Mappa, Guida, giorni); una vista alla volta. Tocca "+" → scegli giorno e fascia. La Guida segue il programma e apre letture lunghe per ogni tappa. */
+/* Layout: a planner for the phone. Fixed tabs (Catalogue, Map, Guide, days); one view at a time. Tap "+" and choose a day and a part of the day. The Guide follows the plan and opens a long read for each stop. */
 :root{
   --bg:#f6f3ec; --fg:#2a2622; --muted:#6f685f; --line:#ddd6c8; --card:#fffdf8; --accent:#b33a2a; --ok:#2e8b57; --warn:#b8740f; --bad:#c0392b; --chip:#ece6d9; --link:#1f5f99;
   --display:"Fraunces",Georgia,serif; --body:"Source Sans 3",system-ui,sans-serif;
 }
-/* Tema unico chiaro, per scelta: la pagina resta color carta anche se il telefono è in modalità scura. */
+/* One light theme to start with (dark and "Same as device" are added further down). */
 :root{color-scheme:light}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.45}
@@ -66,7 +66,7 @@ h1{font-family:var(--display);font-size:28px;margin:0 0 4px;font-weight:700;lett
 .dayhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
 .dayhead p{margin:0;color:var(--muted);font-size:14px;flex:1 1 200px}
 .nap{font-size:13px;color:var(--muted);text-align:center;margin:10px 0 0;padding:6px;background:var(--chip);border-radius:6px}
-/* itinerario: panoramica e giorni */
+/* itinerary: overview and days */
 .ov{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:6px}
 .ovc{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 14px 12px 18px;cursor:pointer;text-align:left;font-family:var(--body);color:var(--fg);overflow:hidden;box-shadow:0 1px 3px rgba(42,38,34,.06)}
 .ovc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--c)}
@@ -98,7 +98,7 @@ h1{font-family:var(--display);font-size:28px;margin:0 0 4px;font-weight:700;lett
 .lg{display:flex;align-items:center;gap:5px}
 .lg i{width:11px;height:11px;border-radius:50%;display:inline-block}
 .note{font-size:14px;color:var(--muted);margin:6px 0 0;min-height:2.6em}
-/* guida */
+/* guide */
 .gday{margin:18px 0 6px;padding-top:10px;border-top:3px solid var(--c)}
 .gday h2{font-family:var(--display);font-size:22px;margin:0;font-weight:700}
 .gday h2 small{font-family:var(--body);font-size:13px;color:var(--c);font-weight:700;letter-spacing:.05em;text-transform:uppercase;display:block;margin-bottom:2px}
@@ -132,7 +132,7 @@ h1{font-family:var(--display);font-size:28px;margin:0 0 4px;font-weight:700;lett
 .status.on{opacity:1}
 @media (prefers-reduced-motion:reduce){.status{transition:none}}
 
-/* Come arrivare / Come muoversi */
+/* Getting there / Getting around */
 #tabs{flex-wrap:wrap;overflow:visible}
 #tabs .tab{flex:1 1 30%;padding:7px 6px;font-size:13.5px;white-space:nowrap}
 .trip{display:flex;flex-direction:column;gap:8px;margin:8px 0}
@@ -160,7 +160,7 @@ h1{font-family:var(--display);font-size:28px;margin:0 0 4px;font-weight:700;lett
 .linkrow{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .asof{font-size:13px;color:var(--muted);margin:14px 0 0}
 
-/* ---- aggiunte per la versione GitHub Pages ---- */
+/* ---- added for the GitHub Pages version ---- */
 html,body{margin:0;padding:0;min-height:100%}
 html{height:100%}
 body{min-height:100vh}
@@ -173,7 +173,7 @@ img{max-width:100%}
 .err{color:var(--bad);font-size:14px;margin:0;min-height:1.3em}
 a.ovc{color:var(--fg)}
 
-/* ---- versione 2: intestazione, moduli, mappe, prenotazioni ---- */
+/* ---- version 2: header, forms, maps, bookings ---- */
 .crumb{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:4px 0 2px;font-size:14px}
 .crumb a{color:var(--link);text-decoration:none;font-weight:600}
 .crumb .brand{font-family:var(--display);font-size:24px;font-weight:700;letter-spacing:-.01em}
@@ -208,7 +208,7 @@ a.ovc{display:block;text-decoration:none;color:var(--fg)}
 .pop p{margin:6px 0 8px}
 .leaflet-container{font-family:var(--body)}
 
-/* ---- interruttore Planner / Guide ---- */
+/* ---- the Planner / Guides switch ---- */
 .suite{display:flex;gap:4px;margin:0 0 6px;font:700 12px var(--body);letter-spacing:.1em;text-transform:uppercase}
 .suite a,.suite b{padding:6px 10px;border-radius:999px;text-decoration:none;color:var(--muted)}
 .suite b{background:var(--fg);color:var(--bg)}
@@ -418,17 +418,8 @@ body::before{background:var(--navy)}
 .cklist .ckacts{grid-column:3;grid-row:1;display:flex;gap:12px}
 .cklist .linkbtn{float:none}
 
-/* the bar at the bottom of a phone, inside a trip */
-.bbar{display:none}
+/* on a phone (a trip has no bar of its own since 4.0.1: its parts are the row of tabs at the top) */
 @media (max-width:720px){
-  .bbar{position:fixed;left:0;right:0;bottom:0;z-index:15;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:4px max(6px,env(safe-area-inset-left,0px)) calc(4px + env(safe-area-inset-bottom,0px))}
-  .bbar[hidden]{display:none}
-  .bbar button{border:0;background:none;color:var(--muted);font:500 .68rem var(--body);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px;min-height:54px;cursor:pointer;border-radius:8px}
-  .bbar button[aria-current="page"]{color:var(--accent)}
-  .bbar button:focus-visible{outline:2px solid var(--fg);outline-offset:-2px}
-  body.has-bbar #tabs{display:none}
-  body.has-bbar .wrap{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
-  body.has-bbar .status{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .mast .lede{display:none}
   .mast{padding-bottom:10px}
   .two{grid-template-columns:1fr 1fr}
@@ -442,12 +433,156 @@ body::before{background:var(--navy)}
 .who{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-right:.4em}
 .acct .linkrow{margin:0}
 
-/* On a phone the sections are a bar at the bottom, as on the main page. Not inside a trip, where the trip's own bar is there. */
-@media (max-width:640px){
-  body:not(.has-bbar) #suite:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;gap:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;box-shadow:none;clip-path:none;border-top:1px solid rgba(255,255,255,.16);padding:0 0 env(safe-area-inset-bottom,0px)}
-  body:not(.has-bbar) #suite a,body:not(.has-bbar) #suite b{display:flex;align-items:center;justify-content:center;min-height:52px;padding:.4rem .2rem;border-bottom:0;border-top:3px solid transparent;text-align:center}
-  body:not(.has-bbar) #suite b{border-top-color:var(--accent)}
-  body:not(.has-bbar) .status{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
-}
 /* One set of names for the colours on every page (BACKLOG T-3): the names the main page uses also work here. */
 :root{--ink:var(--fg);--surface:var(--card)}
+
+/* ======================= round 2: one look with the profile =======================
+   Everything from here on applies only to the guides: guide/index.html puts class "gd" on <body>. The pages that
+   borrow this file for its base (profile/, flights/) do not have it and are not touched.
+   The profile page is the reference: a navy band (tc-band) for the title, the parts of a trip as one row of pills
+   right under it, white cards with a hairline and a 16 px radius, condensed capitals for headings, one accent
+   (--tc-accent) for what is chosen and for the main button, 44 px for everything that is tapped.
+   The only thing at the bottom of a phone is the main bar (My profile / Bucket list / Travel guides, nav.js). */
+
+/* the band: the way back, the title, one line under it. Filled by bandHtml() in engine.js:
+   <header class="tc-band"><div class="crumb" id="crumb">
+     <a class="gd-back" href="./">‹ All trips</a>
+     <div class="tc-band-head"><span class="tc-avatar gd-code">LIS</span><div><h1 class="tc-band-name brand">Lisbon</h1><p class="tc-band-sub"><b>4–7 May 2027</b> · with Bea</p></div></div>
+   </div></header> */
+.gd .tc-band{padding-bottom:20px;margin-bottom:16px}
+.gd .tc-band:has(+ .gd-tabs:not(:empty)){border-radius:0;border-bottom:0;padding-bottom:4px;margin-bottom:0}
+.gd .tc-band .crumb{display:block;padding:0;font-size:inherit}
+.gd .tc-band .brand{font:600 26px/1.1 var(--display);letter-spacing:.04em;text-transform:uppercase;margin:0}
+.gd .tc-band .gd-back{display:inline-flex;align-items:center;min-height:44px;margin:-8px 0 2px;padding:0 8px 0 0;color:var(--navy-muted);font:500 14px/1.2 var(--body);text-decoration:none}
+.gd .tc-band .gd-back:hover{color:var(--navy-ink)}
+.gd-code{font:600 17px/1 var(--mono);letter-spacing:.04em}
+
+/* the parts of a trip: one row of pills under the band, on the same navy. It scrolls sideways when it does not
+   fit, and stays at the top of the screen while the page scrolls.
+   <div class="tabs gd-tabs" id="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true" data-v="itin">Itinerary <span class="cnt">3</span></button> ... </div> */
+#tabs.gd-tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;margin:0 -16px 16px;padding:8px 16px 14px;background:var(--navy);border-bottom:1px solid var(--globe-line);border-radius:0 0 28px 28px;scrollbar-width:none}
+#tabs.gd-tabs:empty{display:none}
+#tabs.gd-tabs .tab{flex:none;box-sizing:border-box;min-height:44px;padding:9px 16px;border:1px solid var(--globe-line);background:transparent;color:var(--navy-muted);font:500 .9rem var(--body);white-space:nowrap;box-shadow:none}
+#tabs.gd-tabs .tab:hover{color:var(--navy-ink)}
+#tabs.gd-tabs .tab[aria-selected="true"]{background:var(--navy-ink);border-color:var(--navy-ink);color:var(--navy)}
+#tabs.gd-tabs .tab .cnt{background:var(--globe);color:var(--navy-ink)}
+#tabs.gd-tabs .tab[aria-selected="true"] .cnt{background:var(--navy);color:var(--navy-ink)}
+#tabs.gd-tabs .tab .cnt.late{background:var(--bad);color:#fff}
+#tabs.gd-tabs .tab:focus-visible{outline:2px solid var(--navy-ink);outline-offset:-3px}
+
+/* the trip list: each trip is the cover of a booklet. The whole cover is one link. Drawn by coverHtml() in engine.js:
+   <div class="gd-shelf"><div class="tripcard">
+     <a class="gd-cover" href="?trip=lisbon">
+       <span class="gd-cover-top"><span class="gd-cover-kicker">Travel guide</span><span class="tc-stamp"><b>LIS</b><small>2027</small></span></span>
+       <b class="gd-cover-code">LIS</b><span class="gd-cover-title">Lisbon</span><span class="gd-cover-dates">4–7 May 2027</span>
+       <span class="gd-cover-foot"><span class="gd-cover-facts"><span><b>4</b> days</span><span><b>21</b> places</span><span class="gd-cover-who"><i>BE</i></span></span><span class="gd-cover-go">Open</span></span>
+     </a>
+     <div class="linkrow">...Archive, Delete (only while "Archive or delete" is on)...</div>
+   </div></div>
+   With no trip yet: <div class="gd-cover gd-first"> with a title, one sentence and a button. */
+.gd #view:has(.gd-shelf),.gd #view:has(.gd-first){max-width:none}
+.gd-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;margin:0 0 16px}
+.gd-cover{position:relative;display:flex;flex-direction:column;gap:6px;box-sizing:border-box;min-height:236px;padding:16px 16px 16px 28px;background:var(--navy);color:var(--navy-ink);border:1px solid var(--globe-line);border-radius:6px 16px 16px 6px;text-decoration:none;overflow:hidden}
+.gd-cover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:12px;background:var(--globe);border-right:1px solid var(--globe-line)}   /* the spine of the booklet */
+.gd-cover-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-height:72px}
+.gd-cover-kicker{padding-top:4px;font:500 12px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--navy-muted);overflow-wrap:anywhere}
+.gd-cover .tc-stamp{--tc-ink:var(--signal);width:68px;height:68px}
+.gd-cover .tc-stamp b{font-size:16px}
+.gd-cover-code{font:600 33px/1 var(--mono);letter-spacing:.02em;color:var(--navy-ink)}
+.gd-cover-title{margin:0;font:600 28px/1.05 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--navy-ink);overflow-wrap:anywhere}
+.gd-cover-dates{font:500 14px/1.3 var(--mono);color:var(--navy-muted)}
+.gd-cover-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:12px;border-top:1px solid var(--globe-line)}
+.gd-cover>:nth-last-child(2){margin-bottom:12px}
+.gd-cover-facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-width:0;font:400 13px/1.3 var(--body);color:var(--navy-muted)}
+.gd-cover-facts b{font:600 15px/1 var(--mono);color:var(--navy-ink)}
+.gd-cover-who{display:inline-flex;align-items:center}
+.gd-cover-who i{width:28px;height:28px;margin-left:-6px;border-radius:50%;border:2px solid var(--navy);display:inline-flex;align-items:center;justify-content:center;font:600 12px/1 var(--display);font-style:normal;letter-spacing:.04em;color:#fff}
+.gd-cover-who i:first-child{margin-left:0}
+.gd-cover-who em{margin-left:6px;font:500 12px/1 var(--mono);font-style:normal;color:var(--navy-muted)}
+.gd-cover-go{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--signal);color:var(--signal-ink);font:600 15px/1.2 var(--body);cursor:pointer}
+a.gd-cover{transition:transform .15s ease-out}
+a.gd-cover:hover{transform:translateY(-2px)}
+a.gd-cover:hover .gd-cover-go,button.gd-cover-go:hover{filter:brightness(1.06)}
+a.gd-cover:focus-visible{outline:3px solid var(--tc-accent);outline-offset:3px}
+button.gd-cover-go:focus-visible{outline:2px solid var(--navy-ink);outline-offset:2px}
+.gd-cover.is-arch{opacity:.82}
+.gd-first{max-width:420px;margin:0 0 16px}
+.gd-first-text{margin:0;font:400 15px/1.5 var(--body);color:var(--navy-muted)}
+.gd .tripcard{gap:8px;min-width:0;height:100%}
+.gd .tripcard>.gd-cover{flex:1 1 auto}
+.gd .gd-acts{margin:0 0 16px}
+.gd .gd-arch .gd-shelf{margin-top:8px}
+@media (prefers-reduced-motion:reduce){a.gd-cover{transition:none}a.gd-cover:hover{transform:none}a.gd-cover:hover .gd-cover-go,button.gd-cover-go:hover{filter:none}}
+
+/* surfaces: one radius, a hairline, no shadow, no dashed or dotted lines */
+.gd .card,.gd .gstop,.gd .tleg,.gd .info,.gd .ovc,.gd .ovc.pass,.gd .empty,.gd .mapbox,.gd .dmap,.gd .nowcard,.gd .bday{border-radius:16px;box-shadow:none}
+.gd .brow,.gd .warnbox,.gd .alist,.gd .nap{border-radius:12px}
+.gd .empty{border-style:solid;background:var(--card);padding:14px 16px}
+.gd .brow,.gd .alist{border-style:solid}
+.gd .pass .stub::after{display:none}
+.gd-cover .tc-stamp::before{border-style:solid;opacity:.4}
+.gd .info{padding:16px;margin:0 0 12px}
+.gd .card{padding:12px 14px}
+.gd .nowcard{border-top:1px solid var(--line);border-left:4px solid var(--signal);padding:14px 16px;margin:0 0 12px}
+.gd .wrapup{border-top:1px solid var(--line);border-left:4px solid var(--ok)}
+.gd .lmap{border-radius:10px}
+.gd .dmap .lmap{border-radius:0}
+.gd .sheet .panel{border-radius:16px 16px 0 0}
+
+/* headings: condensed capitals, two sizes (a section of the page, a title inside a card) */
+.gd .pagetitle,.gd .subhead,.gd .slot h2,.gd .gday h2{font:600 20px/1.2 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--fg)}
+.gd .pagetitle{margin:4px 0 10px}
+.gd .gday h2 small{font:600 12px/1.3 var(--body);letter-spacing:.08em}
+.gd .info h3,.gd .gbody h4{font:600 18px/1.2 var(--display);letter-spacing:.04em;text-transform:uppercase;margin:0 0 8px}
+.gd .gbody h4{margin:18px 0 6px}
+.gd .panel h3{font:600 20px/1.2 var(--display);letter-spacing:.04em;text-transform:uppercase;margin:0 0 12px}
+.gd .bdate{font:600 14px/1.3 var(--body);letter-spacing:.08em;margin:18px 0 4px}
+.gd .dayhead .dtitle{font:600 24px/1.1 var(--display);letter-spacing:.04em;color:var(--fg)}
+.gd-dot{display:inline-block;width:12px;height:12px;margin-right:8px;border-radius:50%;vertical-align:.08em}
+.gd .hint,.gd .sub,.gd .note,.gd .asof,.gd .dnote{font-size:14px;line-height:1.45}
+.gd .note{min-height:0}
+
+/* buttons, chips, text buttons: one height (44 px), one border, one accent for what is chosen */
+.gd .btn{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;font:500 .9rem var(--body)}
+.gd .btn.sm{min-height:44px;padding:6px 12px;font-size:.85rem}
+.gd .btn.primary{background:var(--tc-accent);border-color:var(--tc-accent);color:#fff}
+.gd a.btn{color:var(--fg)}
+.gd a.btn.primary{color:#fff}
+.gd .btn.tick[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.gd .acts2{max-width:none;justify-content:flex-start;gap:6px}
+.gd .acts2 .btn.sm{min-width:44px;padding:6px 10px}
+.gd .card:has(.acts2) h3,.gd .card:has(.acts2) .meta{grid-column:1/-1}
+.gd .card:has(.acts2) .actions{grid-column:1/-1;order:1;flex-direction:row}
+.gd .card:has(.acts2) .more{order:2}
+.gd .chip{display:inline-flex;align-items:center;flex:none;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);font:500 13px/1.2 var(--body)}
+.gd .chip[aria-pressed="true"]{background:var(--tc-accent);border-color:var(--tc-accent);color:#fff}
+.gd .tab{border-width:1px}
+.gd .daypick .tab{min-height:44px;padding:0 14px}
+.gd .daypick .tab[aria-selected="true"]{background:var(--tc-accent);border-color:var(--tc-accent);color:#fff;box-shadow:none}
+.gd .daypick .tab[aria-selected="true"] .dot{background:var(--c);box-shadow:0 0 0 2px #fff}
+.gd .linkbtn,.gd .more,.gd .links a,.gd .links button{display:inline-flex;align-items:center;min-height:44px;font:500 14px/1.2 var(--body);color:var(--link)}
+.gd .linkbtn{justify-content:center;min-width:44px;padding:0 4px;text-decoration:underline}
+.gd .more{padding:0;margin-bottom:-8px}
+.gd .links{gap:0 16px}
+.gd .dnote summary{padding:12px 0}
+.gd .grip{padding:10px 12px 10px 2px;margin:-10px 0}
+.gd .panel .grid button{min-height:52px;border:1px solid var(--line);border-left:4px solid var(--c)}
+.gd .panel .grid button.best::after{font-size:11px}
+.gd .pass .stub i{font-size:12px}
+.gd .btn:focus-visible,.gd .chip:focus-visible,.gd .tab:focus-visible,.gd .linkbtn:focus-visible,.gd .more:focus-visible,.gd .links a:focus-visible,.gd .links button:focus-visible,.gd .ovc:focus-visible,.gd .acc:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+
+/* form fields and ticks */
+.gd .fld input:not([type="checkbox"]):not([type="radio"]),.gd .fld select,.gd .ta,.gd select{box-sizing:border-box;min-height:44px;border:1px solid var(--line);border-radius:8px}
+.gd .chk{min-height:44px;margin:0 0 4px}
+.gd .chk input,.gd .wdays input,.gd .cklist input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--tc-accent)}
+.gd .wdays label{min-height:44px}
+.gd .cklist li>label{min-height:44px}
+.gd .cklist{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 14px}
+.gd .cklist li:last-child{border-bottom:0}
+.gd .swatches button{width:44px;height:44px}
+.gd .swatches button.auto{width:auto;border-radius:22px}
+
+@media (max-width:759px){
+  .gd .filters,.gd .daypick{flex-wrap:nowrap;overflow-x:auto;margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+  .gd .filters::-webkit-scrollbar{display:none}
+}

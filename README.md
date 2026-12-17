@@ -8,9 +8,9 @@ a stranger, and what you save is yours to download or delete.
 
 | Section | Page | What it is for |
 |---|---|---|
-| **Been** | `profile/`, `flights/` | Your travel profile: a globe of the countries you visited, your flights, three totals, objectives with live progress, passport stamps. Your flight log. Friends, by invite link only, and a friends board. |
-| **Next** | `index.html#map` | Your bucket list, opening on "When to go": the places at their best in the coming three months first. Swipe through the entries your friends shared and keep the ones you want too. A month map of the world. |
-| **Plan** | `guide/` | One guide for each trip: a plan for every day, maps, bookings, tickets, a checklist and an emergency card. Share a trip by link, build it together, and swipe on its places to settle what the group does. |
+| **My profile** | `profile/`, `flights/` | Your travel profile: a globe of the countries you visited, your flights, three totals, objectives with live progress, passport stamps and a few milestones. Your flight log, the countries you visited on a map, and friends, by invite link only, with a friends board. |
+| **Bucket list** | `index.html#map` | Your bucket list in three parts: where to go (a map), when to go (the year at a glance) and the list itself. Below it, the lists your friends share with you: add any entry to your own. |
+| **Travel guides** | `guide/` | One booklet for each trip, with a cover: a plan for every day, maps, bookings, tickets, a checklist and an emergency card. Share a trip by link, build it together, and swipe on its places to settle what the group does. |
 
 You can try it before creating an account: tap the countries you have been to on the front page and see your
 count. Nothing is saved until you sign up.
@@ -62,7 +62,7 @@ Nothing is installed and nothing is compiled.
    [WEBAPP.md](WEBAPP.md#updating-to-version-40).
 
 `version.js` holds the version number, shown at the foot of every page. Phones pick up a new version the next
-time the site is opened with a connection. What changed in each version is in `CHANGES-4.0.md`, `CHANGES-3.1.md`,
+time the site is opened with a connection. What changed in each version is in `CHANGES-4.0.md` (4.0 and 4.0.1), `CHANGES-3.1.md`,
 `CHANGES-3.0.md` and `CHANGES-2.0.md`.
 
 ## Privacy and security
@@ -110,13 +110,13 @@ What was tested for the current version, and what was not, is at the end of [CHA
 ## What is in the folder
 
 ```
-index.html, visitor.js                   the front page for a visitor, and Next
-plan.js, mylist.js, swipe.js, map.js     Next: the bucket list, "When to go", the swipe, the month map, the admin's planner
-profile/                                 Been: the profile (index.html, profile.js)
-flights/                                 Been: the flight log (index.html, flights.js, airports.js, countries.js)
+index.html, visitor.js                   the front page for a visitor, and Bucket list
+plan.js, mylist.js, map.js               Bucket list: the list, its map, "When to go", lists shared with you; the admin's planner and its country figures
+profile/                                 My profile: the profile (index.html, profile.js)
+flights/                                 My profile: the flight log (index.html, flights.js, airports.js, countries.js)
 friends.js, share.js, share.css          friends and the friends board; the pictures to share
-guide/                                   Plan: the trip guides (index.html, engine.js, styles.css)
-nav.js, tc.css                           the Been / Next / Plan bar and the shared look
+guide/                                   Travel guides: one booklet per trip (index.html, engine.js, styles.css)
+nav.js, tc.css                           the My profile / Bucket list / Travel guides bar and the shared look
 globe.js, tapmap.js                      the globe and the map of countries to tap
 account.js                               the account window shared by every page
 lib.js, world.js, data/                  shared functions, the country shapes, the built-in city list

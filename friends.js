@@ -1,4 +1,4 @@
-/* Travel Companion: friends and the friends board (the Friends tab of Been, on the profile page).
+/* Travel Companion: friends and the friends board (the Friends tab of My profile, on the profile page).
    People become friends by a link, never by a search: there is no directory, no suggestion and no count of followers.
    Who may read what is decided by the database (db/4.0-profile.sql); this file only asks and shows.
 
@@ -361,7 +361,7 @@ function globe() {
   var cv = $('frGlobe'), s = M.view.person.summary; if (!cv || !s || !root.TCGlobe) return;
   stopGlobe();
   var vis = {}; s.codes.forEach(function (c) { vis[c] = 1; });
-  try { M.globe = root.TCGlobe.mount(cv, { visited: vis, home: null, next: null, arcs: [] }); } catch (e) { M.globe = null; }
+  try { M.globe = root.TCGlobe.mount(cv, { visited: vis, home: null, arcs: [] }); } catch (e) { M.globe = null; }
 }
 function addEntry(i) {
   var m = M, v = m.view, e = v && v.bucket[i], b = $('frAdd-' + i); if (!e || !b || b.getAttribute('aria-disabled') === 'true' || m.busy) return;

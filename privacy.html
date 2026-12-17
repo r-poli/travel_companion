@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="guide/styles.css">
 <link rel="stylesheet" href="tc.css">
-<style>.note{max-width:68ch}.note h2{font:600 1.35rem/1.2 var(--display);letter-spacing:.02em;text-transform:uppercase;margin:22px 0 6px}.note p,.note li{font-size:1rem;line-height:1.6}.note ul{padding-left:1.2rem}</style>
+<style>.note{max-width:68ch;color:var(--fg)}.note .pagetitle,.note h2{color:var(--fg)}.note h2{font:600 1.35rem/1.2 var(--display);letter-spacing:.02em;text-transform:uppercase;margin:22px 0 6px}.note p,.note li{font-size:1rem;line-height:1.6}.note ul{padding-left:1.2rem}</style>
 </head>
 <body data-nav="none">
 <div class="wrap">
@@ -34,7 +34,7 @@
     <ul>
       <li><b>Your account:</b> your email address and your password. The password is kept by the sign-in service in a scrambled form that nobody can read back, including the person who runs this site.</li>
       <li><b>Your name and colour.</b> This is what other people see of you. Your email address is never shown to them.</li>
-      <li><b>What you save:</b> your trips with their plans, bookings, notes, emergency card and attached tickets and documents; your bucket list; your picks among the cities; your flight log; the countries you visited; your objectives; your home city and settings; and your Want or Not for me answers, on bucket lists and on the places of a trip.</li>
+      <li><b>What you save:</b> your trips with their plans, bookings, notes, emergency card and attached tickets and documents; your bucket list; your picks among the cities; your flight log; the countries you visited; your objectives; your home city and settings; and your Want or Not for me answers on the places of a trip (and any you gave on bucket lists while that was offered).</li>
       <li><b>Your friendships</b> and your friend link.</li>
       <li><b>Your summary:</b> the figures your friends can read. It is described under Friends below.</li>
     </ul>
@@ -52,7 +52,7 @@
     <h2>Friends and the friends board</h2>
     <ul>
       <li>You become friends by link only. You send your friend link; whoever opens it while signed in and accepts becomes your friend, both ways. There is no search, no list of people and no suggested friends.</li>
-      <li>A friend sees your name, your colour and your summary: how many countries, continents, flights and kilometres, the countries you visited, your stamps, progress on your objectives, your home city code and the name of the next place on your bucket list.</li>
+      <li>A friend sees your name, your colour and your summary: how many countries, continents, flights and kilometres, the countries you visited, your stamps, progress on your objectives and your home city code.</li>
       <li>A friend sees the entries of your bucket list only if you switch on &ldquo;share my bucket list with friends&rdquo;. It is off to begin with. The private note on an entry is never shown to friends.</li>
       <li>A friend never sees your trips, bookings, tickets, emergency card, flight log or email address. A trip is shared only by its own link.</li>
       <li>The friends board ranks you and your friends by countries, continents, flights or kilometres. Only you and your friends are on it. There is no board across all the people who use the site.</li>
@@ -69,7 +69,7 @@
     <ul>
       <li><b>The host of the pages</b> receives the usual request a browser makes for a page, not anything you saved.</li>
       <li><b>Supabase</b> holds the database, the sign-in and the attached files.</li>
-      <li><b>OpenStreetMap</b> sends the map pictures in Next, in Guides and in the flight log. <b>Esri</b> sends map pictures in Next. They receive the usual request a browser makes for a picture, not anything you saved. The globe and the map of countries on your profile are drawn by the site itself.</li>
+      <li><b>OpenStreetMap</b> sends the street-map pictures in Travel guides. <b>Esri</b> may send a few background map pictures to the Bucket list page. They receive the usual request a browser makes for a picture, not anything you saved. The globe, the map of your bucket list, the map of countries and the flight log are drawn by the site itself and ask no map service for anything.</li>
       <li>When you create an account or sign in, a check that you are a person may be run by <b>Cloudflare Turnstile</b> or <b>hCaptcha</b>.</li>
       <li>&ldquo;Get today&rsquo;s rate&rdquo; in the currency converter of a guide asks <b>Frankfurter</b> for one exchange rate.</li>
       <li>Links you press yourself (Google Maps, OpenStreetMap, Wikipedia, WhatsApp, official travel advice, the sources of the country figures, an assistant such as ChatGPT or Claude) open those sites.</li>

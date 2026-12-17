@@ -13,6 +13,11 @@ lifted "ask before building" and "wait for G-1" for what it listed, and for noth
 during the build and were not in the brief are under [Proposed, not built](#proposed-not-built): each still
 needs the owner's yes.
 
+**On 18 December 2026, after seeing 4.0 live, the owner asked for ten changes** and they were built as 4.0.1:
+see [Decided: built](#decided-built) and [Removed at the owner's request](#removed-at-the-owners-request). The
+sections are now called My profile, Bucket list and Travel guides (ids `been`, `next`, `plan` in the code).
+Older items below still use the earlier names.
+
 Sizes: S a sitting, M a few sittings, L a release of its own. DB = needs a database script.
 
 ## Contents
@@ -23,6 +28,7 @@ Sizes: S a sitting, M a few sittings, L a release of its own. DB = needs a datab
 - [Future expansions](#future-expansions): AI and the rest
 - [Proposed, not built](#proposed-not-built): what came up while building 4.0
 - [Decided: built](#decided-built)
+- [Removed at the owner's request](#removed-at-the-owners-request)
 - [Decided: rejected](#decided-rejected)
 - [Questions for the owner](#questions-for-the-owner)
 
@@ -238,7 +244,7 @@ Ideas only. Those marked AI need E-1 first.
 | Steps for the checklist that depend on the country (entry permits, deadlines), each marked "to be checked" | AI |
 | After the trip: a short written recap from the plan and the ticks | AI |
 | Questions about the trip answered from the trip's own contents, on the device | AI, on device |
-| A group decision: several people's lists side by side, and the places most of them want (part built in 4.0: the swipes show what you and a friend both want, and what everyone on a trip wants) | no |
+| A group decision: several people's lists side by side, and the places most of them want (part built in 4.0: the swipe inside a trip shows what everyone on the trip wants; the bucket-list swipe was removed on 18 Dec 2026, and "Add to my list" under "Shared with you" marks an entry as wanted by both) | no |
 | A trip from a bucket-list entry in one step (city, months and a first catalogue filled in) | partly |
 
 ### E-5 · An assistant that acts by itself  (L) · NOT FOR NOW
@@ -265,28 +271,39 @@ the owner's yes or no.
 | A "Your year" entry on the profile from 1 December | The year picture is reached through Share today |
 | Country names under the stamps on the pictures | They show three-letter codes |
 | A confirmation before "Make a new link" | The old friend link stops working at once |
-| Show a friend's next place | It is in the summary already and not drawn |
-| Friends in the flight log's sub-tabs | |
-| Drop the flight log's orange accent | Its contrast on white is 4.19 to 1 |
+| Show a friend's next place | Dropped with "Next up" on 18 Dec 2026: the summary's `next` field is now always empty |
+| Friends in the flight log's sub-tabs | Built in 4.0.1: the four tabs of My profile are the same on each of its pages |
+| Drop the flight log's orange accent | Built in 4.0.1: one accent on every page |
 | Remove the limit of 200 friends for each person | It **was built**, for safety, and is not in the brief: the owner may remove it. DB |
 | Rewrite the repository's history to remove the old staff-travel figures | Out of scope in the brief. The figures remain in the history |
+| Remove the old "Share card" button on Stats and Countries | Came up in 4.0.1. The profile's Share makes the pictures now; this older card is still in the flight log |
+| Reduce the height of the Countries map on a phone | Came up in 4.0.1 |
+| Make the day colours navy in the guides, if wanted | Came up in 4.0.1. Each day of a trip still has its own colour, the one bold thing of the look |
 
 Found while finishing 4.0, small, also not done:
 
 | What | Note |
 |---|---|
 | The upload error "Attachments need the 2.0 database additions" is out of date | `guide/engine.js`, where a file is attached |
-| Dead `.suite` rules | `guide/styles.css`: the old bar they styled is gone |
-| The home-screen description still says "trip planning from London" | `manifest.webmanifest` |
+| Dead `.suite` rules | `guide/styles.css`: the old bar they styled is gone. The rules for the trip's old bottom bar (`.bbar`) were removed in 4.0.1 |
+| The home-screen description still says "trip planning from London" | Done in 4.0.1: `manifest.webmanifest` now carries the site's one-line description |
 | Leave the notes out of a bucket list sent by link | `shared_list()` returns the whole list, notes included, since 3.0. Friends never get the notes. The privacy note says both. DB |
 
 ## Decided: built
 
 Numbers are the owner's approval lists. All are in the code; none is live yet.
 
+- **4.0.1** (18 December 2026, the owner's ten changes after seeing 4.0 live; no database change): the names My
+  profile, Bucket list, Travel guides · the Bucket list in three parts (Where to go, When to go, My bucket list)
+  with "Shared with you" and "Add to my list" · one look on every page, with the profile as the reference, and
+  every menu but the main bar at the top · a cover for each guide · Italian words on old trips shown in English ·
+  a Milestones card on the profile · the flight log reduced to Log and Stats, with Countries as a tab of My
+  profile · a fix for a signed-in person shown the visitor's view. What went: see
+  [Removed at the owner's request](#removed-at-the-owners-request). What was tested: CHANGES-4.0.md, "4.0.1".
+
 - **4.0** (17 December 2026, from the owner's brief of that day): the profile as the home page of a signed-in
   person (reverses 57) · objectives with live progress · passport stamps and badges · "When to go" as the centre
-  of Next · the bucket-list swipe · the swipe on a trip's places (built on 17 Dec 2026; see the hand-back report
+  of Next · the bucket-list swipe (removed on 18 Dec 2026) · the swipe on a trip's places (built on 17 Dec 2026; see the hand-back report
   for its test status) · friends by invite link and a friends board (reverses 68) · pictures to share, drawn on
   the device · the Been, Next, Plan bar · a front page for visitors with a map to tap, merged at sign-up · a home
   city for each person (answers question 6) · Places for the admin's circle only · staff-travel figures out of
@@ -308,6 +325,21 @@ Numbers are the owner's approval lists. All are in the code; none is live yet.
 - **3.0:** 59 open sign-up · 61 profile · 62 delete my account · 64 own wishlist · 65 own trips · 66 own flight log ·
   67 own year planner · 69 share the wishlist · 70 bucket list · 71 share a trip · 74 bot check · 75 email
   confirmation and reset · 77 privacy note. Sharing is by link, at the owner's choice.
+
+## Removed at the owner's request
+
+Built, then taken out on 18 December 2026 (4.0.1) because the owner asked. Do not bring any of them back without
+asking. Nothing a person saved was deleted by removing them.
+
+| What | Built in | Note |
+|---|---|---|
+| Swipe to decide on the bucket list | 4.0 | Replaced by "Shared with you" with "Add to my list" on each entry. Earlier answers stay in `user_data.swipes`, unread by the Bucket list. The swipe inside a trip stays |
+| "By month", the month map of the world | before 4.0 | No longer shown. `map.js` still builds it unseen, because the route planner reads its country figures |
+| "Next up" on the profile, with its "Plan this trip" button and the dashed arc on the globe | 4.0 | "Plan this trip" is still on each entry of the bucket list |
+| The flight log's Map | before 4.0 | The profile's globe draws the flights as arcs |
+| The flight log's Milestones view and its strip of figures | before 4.0 | A Milestones card on the profile carries a few of them |
+| The flight log's "To complete" view | before 4.0 | A flight with a missing date still says so on its row in the Log |
+| The trip's own bar at the bottom of a phone | before 4.0 | One row of tabs at the top instead |
 
 ## Decided: rejected
 

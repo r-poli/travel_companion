@@ -3,8 +3,9 @@
    The same drawing makes the profile's globe, the picture of a profile and the picture of a year.
 
    TCGlobe.draw(ctx, o)      draws once. o: { cx, cy, r, lat0, lon0, visited: { IT: 1 }, arcs: [[[lat, lon], [lat, lon]], ...],
-                             next: [[lat, lon], [lat, lon]] (dashed) or null, home: [lat, lon] or null, progress: 0..1 (how much of
-                             each arc is drawn; 1 when left out), colors: { sea, line, land, on, arc, dot } }
+                             home: [lat, lon] or null, progress: 0..1 (how much of each arc is drawn; 1 when left out),
+                             colors: { sea, line, land, on, arc, dot } }. Every line is solid: the dashed line to the "next"
+                             place was removed, and an o.next that is still passed is ignored.
    TCGlobe.colors(element)   those colours, read from the page's tokens (so light and dark both work)
    TCGlobe.mount(canvas, o)  sizes the canvas to its box, draws, lets a person turn it by dragging or with the arrow keys,
                              and draws the arcs once (not at all with "reduce motion"). Returns { set(o), redraw(), stop() }. */
@@ -61,12 +62,6 @@ function draw(ctx, o) {
   // flights: great circles
   ctx.strokeStyle = c.arc; ctx.lineWidth = Math.max(1.2, o.r / 110);
   ctx.beginPath(); (o.arcs || []).forEach(function (a) { arcPath(ctx, a[0], a[1], o, part); }); ctx.stroke();
-  // the next place on the bucket list: dashed
-  if (o.next) {
-    ctx.setLineDash([Math.max(3, o.r / 40), Math.max(4, o.r / 28)]);
-    ctx.beginPath(); arcPath(ctx, o.next[0], o.next[1], o, 1); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = c.dot; dot(ctx, o.next[1], o, Math.max(2.5, o.r / 60));
-  }
   if (o.home) { ctx.fillStyle = c.dot; dot(ctx, o.home, o, Math.max(3, o.r / 45)); }
   ctx.restore();
   ctx.beginPath(); ctx.arc(o.cx, o.cy, o.r, 0, 2 * Math.PI); ctx.strokeStyle = c.line; ctx.lineWidth = Math.max(1, o.r / 120); ctx.stroke();

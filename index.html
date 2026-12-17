@@ -16,10 +16,10 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <style>
-/* Layout: masthead with two tabs. "BA routes" is a control strip plus a ranked list of rows that expand in place; "World map" is the Trip Compass country map. */
+/* Layout: a navy band with the page name and the tabs of the section (the same as the profile), then the bucket list, or the route list as rows that expand in place. */
 :root{
   --bg:#EDF1F5; --surface:#FFFFFF; --ink:#101D30; --muted:#566579; --line:#D3DBE4;
-  --accent:#0A6C94; --accent-ink:#FFFFFF; --accent-soft:#DCEEF6;
+  --accent:var(--tc-accent); --accent-ink:#FFFFFF; --accent-soft:var(--chip);
   --wish:#8A5A0C; --wish-soft:#F8EBCF; --seen:#566579; --seen-soft:#E4E9EE;
   --w5:#1F8A5B; --w4:#79B56A; --w3:#D8B13A; --w2:#DE8640; --w1:#C4524A;
   --display:"Barlow Condensed","Arial Narrow",sans-serif;
@@ -32,15 +32,8 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 .wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.mast .wrap{padding-block:26px 0}
-.mast h1{font:600 clamp(2rem,6vw,3.1rem)/1 var(--display);letter-spacing:.02em;text-transform:uppercase;margin:0;text-wrap:balance}
-.mast h1 a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:.3em}
-.mast h1 .logo{height:1em;width:1em;border-radius:22%;flex:none}
-/* One colour per section: Explore green, Plan blue, Guides red */
-:root{--explore:#1F7A4D;--explore-soft:#DDF0E4;--plan:#0A6C94;--plan-soft:#DCEEF6;--guides:#B33A2A}
-body[data-view="map"]{--accent:var(--explore);--accent-soft:var(--explore-soft)}
-body[data-view="routes"]{--accent:var(--plan);--accent-soft:var(--plan-soft)}
-.ver{margin:14px 0 0;font-size:.75rem;color:var(--muted)}
+/* One accent on every view (--tc-accent, from tc.css). The older names are kept so the older rules need no change. */
+:root{--explore:var(--tc-accent);--explore-soft:var(--chip);--plan:var(--tc-accent);--plan-soft:var(--chip);--guides:var(--tc-accent)}
 
 .controls{background:var(--bg);border-block:1px solid var(--line)}
 .controls .wrap{display:flex;flex-wrap:wrap;gap:10px 16px;padding-block:10px;align-items:flex-end}
@@ -85,15 +78,11 @@ main .wrap{padding-block:14px 40px}
 .st[data-s="i"]{background:var(--seen-soft);color:var(--ink)}
 .st:disabled{opacity:.7;cursor:default}
 .place small.who{display:block;color:var(--wish);font-weight:500}
-.ownerbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 12px;font-size:.86rem;color:var(--muted)}
-.ownerbar b{color:var(--ink)}
-.ownerbar .acts{align-items:center}
-#signout{font:500 .76rem var(--body);border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline}
 .inv{display:flex;flex-direction:column;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .inv input{font:400 .86rem var(--body);padding:.42rem .55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}
 .inv p{overflow-wrap:anywhere}
 .acts{display:flex;flex-wrap:wrap;gap:4px 12px;flex:0 0 auto}
-.friends a.x{font:500 .76rem var(--body);color:var(--accent)}
+.friends a.x{font:500 .76rem var(--body);color:var(--link)}
 
 .detail{border-top:1px solid var(--line);padding:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px 28px}
 @media (max-width:720px){.detail{grid-template-columns:minmax(0,1fr)}}
@@ -102,7 +91,7 @@ main .wrap{padding-block:14px 40px}
 .detail li{margin-bottom:.2rem}
 .detail p{margin:.6rem 0 0;font-size:.88rem;color:var(--muted)}
 .detail p b{color:var(--ink);font-weight:500}
-.detail a{color:var(--accent)}
+.detail a{color:var(--link)}
 .block{min-width:0}
 .block + .block{margin-top:16px}
 .scroll{overflow-x:auto}
@@ -121,9 +110,9 @@ main .wrap{padding-block:14px 40px}
 .wxkey{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:.74rem;color:var(--muted)}
 /* One set of names for the colours on every page (BACKLOG T-3): the names Guides and Flights use also work here. */
 :root{--fg:var(--ink);--card:var(--surface)}
-/* Explore, My list */
-#mylist{padding:6px 0 30px}
-#ml-mapwrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
+/* Bucket list */
+#mylist{padding:0 0 8px}
+#ml-mapwrap{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface)}
 #ml-map{height:clamp(220px,42vh,460px);background:var(--surface)}
 #ml-map,#map{position:relative;z-index:0;isolation:isolate}
 .lshape{fill:var(--line);fill-opacity:1;stroke:var(--surface);cursor:pointer}
@@ -132,7 +121,7 @@ main .wrap{padding-block:14px 40px}
 .lpin.done{fill:var(--muted)}
 .lpin.fresh{fill:var(--plan)}
 #mylist.pinning #ml-map, #mylist.pinning .lshape{cursor:crosshair}
-.mlform{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.mlform{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
 .mlform .wide{grid-column:1/-1;margin:0}
 .mlform input,.mlform select,#ml-sort{font:400 .9rem var(--body);min-height:40px;padding:.4rem .55rem;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);width:100%;min-width:0}
 .mlform .mrow{display:flex;flex-wrap:wrap;gap:8px}
@@ -141,22 +130,17 @@ main .wrap{padding-block:14px 40px}
 .mlbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;justify-content:space-between;margin:12px 0 8px}
 .mlbar .btn{min-height:44px}
 #ml-sortwrap{max-width:16rem;margin:0}
-#ml-msg{margin:0 0 6px;font-size:.9rem;color:var(--explore);font-weight:600}
-#ml-msg:empty{display:none}
-#mylist>.mlh:first-of-type{margin-top:14px}
-#ml-mapwrap{margin-top:8px}
-.mlbar{margin-top:8px}
+#ml-msg,#ml-shmsg{margin:0 0 8px;font-size:.9rem;color:var(--ink);font-weight:600}
+#ml-msg:empty,#ml-shmsg:empty{display:none}
+.mlbar{margin-top:0}
 .mlby{margin:8px 0 0}
 .mlby>summary{cursor:pointer;color:var(--muted);font-size:.86rem;min-height:32px;display:flex;align-items:center}
 .mlby .mlnote:first-of-type{margin-top:2px}
-.mlcopy{font:500 .86rem var(--body);border:0;background:none;color:var(--explore);cursor:pointer;text-decoration:underline;padding:6px 0;min-height:32px}
 .mlhave{color:var(--muted);font-size:.86rem}
-.ownerbar.foot{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 #list{margin-bottom:12px}
-#ml-list,.mllist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#ml-list,.mllist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 div.mlhead{cursor:default}
-.mlcard{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--explore);border-radius:10px;padding:12px 14px}
-.mlcard.done{border-left-color:var(--line)}
+.mlcard{margin:0}
 .mlcard.done b{text-decoration:line-through;color:var(--muted)}
 .mlhead{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
 .mlhead input{width:20px;height:20px;flex:none;margin-top:2px}
@@ -166,13 +150,10 @@ div.mlhead{cursor:default}
 .mlfacts div{min-width:0}
 .mlfacts dt{font:500 .66rem/1.2 var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
 .mlfacts dd{margin:0;font-size:.92rem}
-.mlfacts dd.good{font-weight:600;color:var(--explore)}
-.mlwarn{margin:8px 0 0;font-weight:600;color:var(--guides)}
+.mlfacts dd.good{font-weight:600}
+.mlwarn{margin:8px 0 0;font-weight:600;color:var(--bad)}
 .mlnote{margin:8px 0 0;color:var(--muted);font-size:.86rem}
-.mlacts{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:.86rem}
-.mlacts .x{font:500 .86rem var(--body);border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline;padding:6px 0;min-height:32px}
-.mlh{font:600 1.3rem/1.1 var(--display);letter-spacing:.03em;text-transform:uppercase;margin:22px 0 0}
-#ml-when{margin-top:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.mlacts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:10px 0 0;font-size:.86rem}
 .wrow{display:grid;grid-template-columns:minmax(0,1fr) repeat(12,16px);gap:3px;align-items:center;padding:3px 0}
 .wrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem}
 .wrow i{display:block;height:16px;border-radius:3px;background:var(--bg);font:500 .66rem/16px var(--body);font-style:normal;text-align:center;color:var(--muted)}
@@ -180,17 +161,14 @@ div.mlhead{cursor:default}
 .wrow.whead i{background:none}
 .wrow i.now{outline:1.5px solid var(--ink);outline-offset:0}
 .wrow.whead i.now{outline:0;color:var(--ink);font-weight:700}
-@media (max-width:560px){#ml-map{height:52vw}.mlform{gap:8px 10px;padding:10px 12px;margin:10px 0}.mlform .btn{flex:1 1 auto}
+@media (max-width:560px){#ml-map{height:52vw}.mlform{gap:8px 10px;margin:10px 0}.mlform .btn{flex:1 1 auto}
   .mlbar .btn{flex:1 1 100%}#ml-sortwrap{max-width:none;flex:1 1 100%}
-  .mlcard{padding:10px 12px}.mlfacts{grid-template-columns:1fr 1fr;gap:6px 12px}
+  .mlfacts{grid-template-columns:1fr 1fr;gap:6px 12px}
   .wrow{grid-template-columns:minmax(0,1fr) repeat(12,minmax(12px,15px));gap:2px}.wrow i{height:15px;line-height:15px}
-  .mlacts{gap:2px 14px}.mlacts a,.mlacts .x{min-height:40px;display:inline-flex;align-items:center}
-  .mlpick button{min-height:44px}}
+  .mlacts{gap:2px 14px}}
 /* Places: the cities, for everyone but the admin */
 body.places #view-routes > .controls:not(#pl-controls), body.places #view-routes .notes, body.places #fresh{display:none}
-.pcard{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:12px 14px}
-.pcard[data-s="w"]{border-left-color:var(--plan)}
-.pcard[data-s="i"]{border-left-color:var(--muted)}
+.pcard{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
 .pcard[data-s="x"]{opacity:.62}
 .pcard .ptext{min-width:0}
 .pcard b{font-size:1.05rem}
@@ -207,13 +185,13 @@ body.places #view-routes > .controls:not(#pl-controls), body.places #view-routes
 /* Places: everything about a city, folded under its card; and what other people chose, as small boxes with stars */
 .pcard{flex-wrap:wrap}
 .pmore{flex:1 0 100%;min-width:0;border-top:1px solid var(--line);padding-top:6px}
-.pmore summary{cursor:pointer;color:var(--plan);font-size:.88rem;font-weight:500;min-height:32px;display:flex;align-items:center}
+.pmore summary{cursor:pointer;color:var(--link);font-size:.88rem;font-weight:500;min-height:44px;display:flex;align-items:center}
 .pmorein{padding:6px 0 2px;font-size:.9rem;max-width:720px}
 .pmorein h3{font:500 .66rem/1 var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:12px 0 8px}
 .pmorein ul{padding-left:1.1rem;list-style:disc;margin:0}
 .pcard .pmorein p{color:var(--ink);margin:.5rem 0 0}
 .pcard .pmorein b{font-size:inherit}
-.pmorein a{color:var(--plan)}
+.pmorein a{color:var(--link)}
 .wchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 .wchip{font:600 .72rem/1.5 var(--body);font-style:normal;border:1px solid var(--line);border-radius:6px;padding:0 6px;background:var(--bg);color:var(--muted);white-space:nowrap}
 .wchip.t{border-color:var(--wish);color:var(--wish)}
@@ -231,31 +209,24 @@ body.places #view-routes > .controls:not(#pl-controls), body.places #view-routes
 .mlbest{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin:8px 0}
 .mlbest button{font:600 .76rem var(--body);min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--muted);cursor:pointer;padding:0}
 .mlbest button[aria-pressed="true"]{background:var(--explore);border-color:var(--explore);color:#fff}
-.mlsh{margin:22px 0 8px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between}
-.mlsh h2{margin:0}
-.mlsh .x{font:500 .84rem var(--body);border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline;padding:6px 0}
 .mlpick{display:flex;gap:6px;margin-top:10px}
 .mlpick button{flex:1 1 0;font:500 .84rem var(--body);min-height:44px;padding:.4rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
-.mlpick button[aria-pressed="true"]{background:var(--explore);border-color:var(--explore);color:#fff}
-.mlpick button[data-v="x"][aria-pressed="true"]{background:var(--muted);border-color:var(--muted)}
+.mlpick button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 @media (max-width:560px){.mlbest{grid-template-columns:repeat(6,minmax(0,1fr))}}
-.empty{padding:28px 14px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
+.empty{padding:24px 16px;text-align:center;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:16px}
 .notes{margin-top:26px;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:.86rem;max-width:74ch}
 .notes summary{cursor:pointer;color:var(--ink);font-weight:500}
 .notes li{margin:.35rem 0}
 .sync{font-size:.78rem;color:var(--muted);margin:10px 0 0}
 .savebar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:.86rem}
 .savebar button{font:500 .84rem var(--body);padding:.42rem .8rem;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
-.btn{font:500 .84rem var(--body);padding:.45rem .8rem;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);cursor:pointer;text-decoration:none;display:inline-block}
-.btn[aria-disabled="true"],.btn:disabled{opacity:.45;pointer-events:none}
-.btn.ghost{background:none;color:var(--accent);border:1px solid var(--line)}
 .pickbar{position:sticky;bottom:0;z-index:6;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border:1px solid var(--line);border-radius:10px 10px 0 0;background:var(--surface);font-size:.86rem;box-shadow:0 -6px 18px rgba(0,0,0,.08)}
 .pickbar span{flex:1 1 220px;min-width:0}
 .pickbar input,.friends textarea{font:400 .86rem var(--body);padding:.42rem .55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}
 #backup{margin-top:18px}
-.friends{margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:.86rem}
-.friends>summary{cursor:pointer;padding:9px 12px;font-weight:500}
-.friends .inner{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+.friends{margin:0 0 12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);font-size:.86rem}
+.friends>summary{cursor:pointer;padding:0 16px;min-height:48px;display:flex;align-items:center;font-weight:500}
+.friends .inner{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
 .friends textarea{width:100%;min-height:3.2rem;resize:vertical}
 .friends ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .friends li{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
@@ -350,19 +321,13 @@ body.places #view-routes > .controls:not(#pl-controls), body.places #view-routes
 /* ======================= version 2 =======================
    Look: an airport board. A navy band carries the name and the sections; the rest stays quiet. */
 :root{--navy:#0E1B2E;--navy-ink:#F2F5F9;--navy-muted:#A9B6C6;--signal:#E0A233;--amber:#9A5B00;--bad:#B3261E;--signal-ink:#3A2600;--link:#0A6C94;--chip:#E4E9EE;--globe:#132540;--globe-line:#22344F}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;--link:#5BB8E0;--chip:#1E2C3E;--globe:#0F1B2C;--globe-line:#223348;
-  --explore:#3DB37C;--explore-soft:#12301F;--plan:#3FA9D6;--plan-soft:#14303F;--guides:#E2604F}
-@media (prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;--link:#5BB8E0;--chip:#1E2C3E;--globe:#0F1B2C;--globe-line:#223348;
-  --explore:#3DB37C;--explore-soft:#12301F;--plan:#3FA9D6;--plan-soft:#14303F;--guides:#E2604F}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;--link:#5BB8E0;--chip:#1E2C3E;--globe:#0F1B2C;--globe-line:#223348}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;--link:#5BB8E0;--chip:#1E2C3E;--globe:#0F1B2C;--globe-line:#223348}}
 body::before{background:var(--navy)}
-.mast{background:var(--navy);color:var(--navy-ink)}
-.mast .wrap{padding-block:16px 0}
-.mast h1{font-size:clamp(1.6rem,5vw,2.3rem)}
-.row{border-radius:10px}
+.row{border-radius:16px}
 .row[open]{border-color:var(--accent)}
-.btn{min-height:36px;display:inline-flex;align-items:center}
-@media (pointer:coarse){.btn{min-height:42px}.st{padding:.55rem .7rem}.seg button{padding:.6rem .8rem}select,.field input[type="search"],.field input[type="date"]{padding:.6rem .6rem}}
-.ver .themebtn,.themebtn{font:inherit;border:0;background:none;color:var(--accent);cursor:pointer;text-decoration:underline;padding:0}
+@media (pointer:coarse){.st{padding:.55rem .7rem}.seg button{padding:.6rem .8rem}select,.field input[type="search"],.field input[type="date"]{padding:.6rem .6rem}}
+.ver .themebtn,.themebtn{font:inherit;border:0;background:none;color:var(--link);cursor:pointer;text-decoration:underline;padding:0}
 /* nights, date, freshness */
 .nights{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
 .stepper{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
@@ -390,7 +355,7 @@ body::before{background:var(--navy)}
 .mmonths select{padding:.3rem .2rem;font-size:.78rem}
 @media (max-width:560px){.mmonths{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #md-msg,#yp-msg{color:var(--bad);min-height:1.2em}
-.friends button.x[data-c],.friends button.x[data-ypc]{color:var(--accent)}
+.friends button.x[data-c],.friends button.x[data-ypc]{color:var(--link)}
 .ypgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
 .ypm{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
 .ypm.has{background:var(--accent-soft);border-color:transparent}
@@ -404,7 +369,7 @@ body::before{background:var(--navy)}
 .ypadd{align-items:end}
 /* filters: the first row is always there; the rest folds away on a phone */
 #f-more{flex:1 1 100%}
-#f-more>summary{cursor:pointer;font:500 .88rem var(--body);color:var(--accent);padding:.25rem 0;list-style:none;width:max-content}
+#f-more>summary{cursor:pointer;font:500 .88rem var(--body);color:var(--link);padding:.25rem 0;list-style:none;width:max-content;min-height:44px;display:flex;align-items:center}
 #f-more>summary::-webkit-details-marker{display:none}
 #f-more>summary::before{content:"+ "}
 #f-more[open]>summary::before{content:"\2212  "}
@@ -418,15 +383,8 @@ body::before{background:var(--navy)}
   #f-show,#pl-show{display:flex;flex-wrap:nowrap;width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
   #f-show::-webkit-scrollbar,#pl-show::-webkit-scrollbar{display:none}
   #f-show button,#pl-show button{flex:1 0 auto;white-space:nowrap;font-size:.76rem;padding:.6rem .45rem}
-  /* the account line: one row */
-  .ownerbar{flex-wrap:nowrap;gap:8px;margin-bottom:8px}
-  .ownerbar.foot{flex-wrap:wrap}
-  .ownerbar>span:first-child{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ownerbar .acts{flex:none;display:flex;gap:6px;align-items:center}
-  .ownerbar .btn{min-height:36px;padding:.3rem .7rem}
 }
-#accountbtn{font:500 .76rem var(--body);border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline}
-.shbox{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.shbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
 .shbox h4,.shhead{margin:0;font:600 1.05rem/1.2 var(--display);letter-spacing:.03em;text-transform:uppercase;color:var(--ink)}
 .shhead{margin-top:6px}
 .shbox input[readonly]{font:400 .8rem var(--mono);padding:.45rem .5rem;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);width:100%}
@@ -440,37 +398,78 @@ body::before{background:var(--navy)}
 .blist small{color:var(--muted)}
 .blist li.done b{text-decoration:line-through;font-weight:400;color:var(--muted)}
 /* ======================= version 4 =======================
-   The Been / Next / Plan bar is drawn by nav.js; the shared look is in tc.css. Only what this page alone needs is here. */
-.mast .wrap{padding-bottom:12px}
-@media (min-width:760px){.mast .wrap{padding-bottom:0}.mast .tc-topnav{margin:10px 0 0}}
+   The bar (My profile / Bucket list / Travel guides) is drawn by nav.js; the shared look is in tc.css. Only what this
+   page alone needs is here. Round 2: the page looks like the profile. A navy band (tc-band) carries the wide-screen
+   links, the tabs of the section as pills, and the name of the page; content sits in tc-card cards under tc-h headings;
+   one accent (--tc-accent); the foot is the profile's (account line, Account / Sign out, version and theme). */
 /* this page has several .wrap blocks, so the room for the bar goes on the body, not on each of them */
 body.has-tc-tabbar .wrap{padding-bottom:0}
-body.has-tc-tabbar .mast .wrap{padding-bottom:12px}
-body.has-tc-tabbar main .wrap{padding-bottom:40px}
+body.has-tc-tabbar main .wrap{padding-bottom:24px}
 body.has-tc-tabbar .controls .wrap{padding-bottom:10px}
-body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
-@media (min-width:760px){body.has-tc-tabbar{padding-bottom:0}body.has-tc-tabbar .mast .wrap{padding-bottom:0}}
-/* the tabs inside Next (drawn by TCNav.subtabs): the pill look Guides and the flight log get from their stylesheet */
-#next-tabwrap{padding-top:12px}
-.tabs.tc-subtabs{display:flex;margin:0}
-.tc-subtabs .tab{display:inline-flex;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;font:600 14px var(--body)}
+body.has-tc-tabbar{padding-bottom:calc(72px + 24px + env(safe-area-inset-bottom,0px))}
+@media (min-width:760px){body.has-tc-tabbar{padding-bottom:40px}}
+body::before{background:var(--navy)}
+/* the band: the profile's, without the globe */
+#band{padding-bottom:18px}
+#band .tc-band-head{min-height:44px}
+#band .logo{width:40px;height:40px;border-radius:22%;flex:none}
+#page-sub:empty,#next-tabs:empty{display:none}
+/* the tabs inside the section (drawn by TCNav.subtabs): the pill look Guides and the flight log get from their stylesheet */
+.tabs.tc-subtabs{display:flex}
+.tc-subtabs .tab{display:inline-flex;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;font:500 .9rem var(--body)}
 .tc-subtabs .tab:hover{border-color:var(--ink)}
 .tc-subtabs .tab:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-#next-foot{padding-block:0 30px}
-#mylist>#ml-mapwrap{margin-top:12px}
-#ml-list{gap:0}
-#ml-list .mlh{margin:18px 0 8px}
-#ml-list .mlsub{margin:-4px 0 8px;color:var(--muted);font-size:.86rem}
-#ml-home a{color:var(--link)}
-.mlboth{margin:6px 0 0;font-size:.86rem;font-weight:600;color:var(--explore)}
+/* buttons: the shapes of the profile. btn = outlined, btn primary = the accent. */
+.btn{font:500 .9rem var(--body);min-height:44px;padding:7px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--tc-accent);border-color:var(--tc-accent);color:var(--surface)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn[aria-disabled="true"],.btn:disabled{opacity:.45;pointer-events:none}
+.btn:focus-visible,.tc-textbtn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.savebar button{background:var(--tc-accent);color:var(--surface);min-height:44px}
+/* the bucket list */
+#mylist .tc-h:first-child{margin-top:16px}
+#ml-when .mlnote{margin-top:10px}
+.mlnote a,.mlacts a:not(.btn),#ml-home a{color:var(--link)}
+#ml-home{margin:0 0 10px}
+#ml-sort,.mlform input,.mlform select{min-height:44px}
+.mlrows li.done .mlhead b{text-decoration:line-through;color:var(--muted)}
+#ml-home a{display:inline-flex;align-items:center;min-height:44px}
+.mlboth{margin:6px 0 0;font-size:.86rem;font-weight:600;color:var(--ink)}
+.mlhave{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-size:.9rem}
+.mlbest button[aria-pressed="true"]{background:var(--tc-accent);border-color:var(--tc-accent);color:var(--surface)}
+.mlbest button{min-height:44px}
+.mlby>summary{min-height:44px}
+/* Shared with you: one card per person, a row per entry */
+.mlshare{padding-bottom:4px}
+.mlsh{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;justify-content:space-between}
+.mlshname{margin:0;font:600 1.05rem/1.3 var(--body);color:var(--ink);overflow-wrap:anywhere;min-width:0}
+.mlshname small{display:block;font:400 .8rem/1.3 var(--body);color:var(--muted)}
+.mlrows{list-style:none;margin:10px 0 0;padding:0}
+.mlrows>li{border-top:1px solid var(--line);padding:12px 0}
+.mlrows .mlhead{cursor:default}
+.mlquiet{margin:0;color:var(--muted)}
+.mlquiet a{color:var(--link);padding:14px 0}
+/* the foot: the profile's */
+#next-foot{padding-block:8px 0}
+.acct{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:20px 0 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.acct>span:first-child{min-width:0;overflow-wrap:anywhere}
+.acct .linkrow{display:flex;gap:8px;margin:0}
+.ver{margin:6px 0 0;font-size:.75rem;color:var(--muted);text-align:right}
+#view-home .ver{margin-top:20px}
+.sync:empty{display:none}
+/* the route planner and Places: the same cards and targets */
+.row>summary{min-height:56px}
+.seg button{min-height:44px}
+.pbtns button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.friends .x,.mlrows .x{min-height:44px}
 </style>
 </head>
 <body>
-<header class="mast"><div class="wrap">
-  <h1><a href="#home"><img class="logo" src="logo.png" alt="">Travel Companion</a></h1>
-  <div data-tc-topnav></div>
-</div></header>
-<div class="wrap" id="next-tabwrap" hidden><nav id="next-tabs" aria-label="In Next"></nav></div>
+<div class="wrap"><header class="tc-band" id="band">
+  <nav id="next-tabs" aria-label="In Bucket list" hidden></nav>
+  <div class="tc-band-head"><img class="logo" id="page-logo" src="logo.png" alt="" hidden><div><h1 class="tc-band-name" id="page-h">Travel Companion</h1><p class="tc-band-sub" id="page-sub"></p></div></div>
+</header></div>
 
 <main id="view-home" hidden><div class="wrap">
   <section class="tc-front" id="front" hidden aria-labelledby="front-h">
@@ -559,12 +558,12 @@ body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
       <li><b>Stay.</b> A rough typical nightly price for a well-rated whole-place Airbnb for two, outside peak weeks. Prices swing a lot by season.</li>
       <li><b>Beauty.</b> An editorial score out of 10 for scenery, architecture and overall pull, including what is within easy reach of the airport.</li>
       <li><b>Weather.</b> Each month is rated from 1 to 5 for the trip the place is best for, so a ski or northern-lights base scores high in winter.</li>
-      <li><b>Ranking.</b> Always by match = 5.5 × beauty + 6 × weather rating + 1.5 × the country's tourism score for the chosen month (the better of sightseeing and beach, from the World map), out of 100. Where the map has no data for a country, match = 6.5 × beauty + 7 × weather. Wishlist destinations get 10 extra points, so a wishlist place with good weather rises to the top.</li>
-      <li><b>Safety, cost and no-travel filters.</b> These use the World map's country data and stay in step across both tabs. A destination in a country with no data is never hidden by them.</li>
+      <li><b>Ranking.</b> Always by match = 5.5 × beauty + 6 × weather rating + 1.5 × the country's tourism score for the chosen month (the better of sightseeing and beach), out of 100. Where there is no data for a country, match = 6.5 × beauty + 7 × weather. Wishlist destinations get 10 extra points, so a wishlist place with good weather rises to the top.</li>
+      <li><b>Safety, cost and no-travel filters.</b> These use the app's country data. A destination in a country with no data is never hidden by them.</li>
       <li><b>Length of stay.</b> Each destination has a recommended range of nights. The price in the list is for its shortest recommended stay; open a destination to see the price for other lengths.</li>
       <li><b>Seasonal routes.</b> A destination can carry the months its route flies and the flights a week, entered under Manage destinations. Until you enter them, a route counts as flying all year.</li>
       <li><b>Your edits.</b> Destinations and country data changed under the two Manage sections replace the built-in figures on every device once the database has the 2.0 additions (see WEBAPP.md); before that they stay on the device where you made them.</li>
-      <li><b>Country snapshot.</b> The tourism score, safety and cost level come from the World map tab's country data. The tourism score is measured for one reference city per country, so it carries less weight than the destination's own weather rating.</li>
+      <li><b>Country snapshot.</b> The tourism score, safety and cost level come from the app's country data. The tourism score is measured for one reference city per country, so it carries less weight than the destination's own weather rating.</li>
     </ul>
   </details>
 </div></main>
@@ -572,9 +571,15 @@ body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 
 <div id="view-map" hidden><div class="wrap">
 <div id="mylist" hidden>
-  <h2 class="mlh" id="ml-title">When to go</h2>
+  <h2 class="tc-h">Where to go</h2>
   <div id="ml-mapwrap"><div id="ml-map" role="img" aria-label="World map: the countries on your bucket list are filled in"></div></div>
-  <div class="mlbar"><button type="button" class="btn" id="ml-new">Add new destination</button>
+  <h2 class="tc-h">When to go</h2>
+  <div class="tc-card" id="ml-whenwrap">
+    <div id="ml-when"></div>
+    <p class="mlnote" id="ml-whennote"></p>
+  </div>
+  <h2 class="tc-h">My bucket list</h2>
+  <div class="mlbar"><button type="button" class="btn primary" id="ml-new">Add a destination</button>
     <label class="field" id="ml-sortwrap" hidden><span>Order</span><select id="ml-sort">
     <option value="soon">Best soon first</option><option value="safety">Safest first</option><option value="cost">Cheapest first</option><option value="far">Nearest first</option></select></label></div>
   <p id="ml-msg" role="status"></p>
@@ -585,7 +590,7 @@ body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
     <div class="wide" id="ml-placeswrap" hidden><span class="mllab">Places on this trip</span><ul id="ml-places"></ul></div>
     <details class="wide mlmore" id="ml-more"><summary>Add the places of a trip, from an assistant or Google Maps</summary>
       <p class="mlnote">For a trip through several places, such as Patagonia: ask ChatGPT or Claude for the places, or paste what you already have. Google Maps links, an export of your saved places, or lines such as &ldquo;El Calafate, -50.34, -72.26&rdquo; all work.</p>
-      <div class="mrow"><button type="button" class="btn ghost" id="ml-ask">Copy a question for an assistant</button></div>
+      <div class="mrow"><button type="button" class="btn" id="ml-ask">Copy a question for an assistant</button></div>
       <textarea id="ml-paste" rows="4" placeholder="Paste the answer or your list here" aria-label="A list of places to add"></textarea>
       <label class="mlnote" for="ml-file">Or choose a file exported from Google Maps:</label> <input type="file" id="ml-file" accept=".json,.geojson,.csv,.txt">
       <div class="mrow"><button type="button" class="btn" id="ml-use">Add these places</button></div>
@@ -595,22 +600,20 @@ body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
       <div id="ml-best" class="mlbest" role="group" aria-label="Your best months"></div>
       <label class="field"><span>Note</span><input id="ml-note" maxlength="200" placeholder="Book the trek early" autocomplete="off"></label>
     </details>
-    <div class="mrow wide"><button type="submit" class="btn" id="ml-add">Add to my bucket list</button><button type="button" class="btn ghost" id="ml-pin" aria-pressed="false">Drop a pin on the map</button><button type="button" class="btn ghost" id="ml-unpin" hidden>Remove the pins</button><button type="button" class="btn ghost" id="ml-cancel">Cancel</button></div>
+    <div class="mrow wide"><button type="submit" class="btn primary" id="ml-add">Add to my bucket list</button><button type="button" class="btn" id="ml-pin" aria-pressed="false">Drop a pin on the map</button><button type="button" class="btn" id="ml-unpin" hidden>Remove the pins</button><button type="button" class="btn" id="ml-cancel">Cancel</button></div>
     <p class="wide mlnote">Or drop a pin on the map for each stop, then give it a name: up to twenty, in any countries.</p>
     <p class="wide mlnote" id="ml-pinnote"></p>
   </form>
   <p class="mlnote" id="ml-home" hidden><a href="profile/">Set your home city</a></p>
-  <div id="ml-list"></div>
-  <div id="ml-whenwrap" hidden>
-    <h2 class="mlh">The year at a glance</h2>
-    <div id="ml-when"></div>
-    <p class="mlnote">A filled square is a good month. Read down a column to see where you could go in that month.</p>
-  </div>
-  <div id="ml-shared"></div>
+  <ul id="ml-list"></ul>
   <p class="mlnote">Best months, safety and cost are per country, measured at its main city; for a city from the list they are the city&rsquo;s own months. <span id="ml-farnote"></span></p>
+  <h2 class="tc-h">Shared with you</h2>
+  <p id="ml-shmsg" role="status"></p>
+  <div id="ml-shared"></div>
 </div>
-<div id="swipe" hidden></div>
-<div id="app">
+<!-- The world map by month of version 3: no longer part of the navigation (round 2). map.js still builds it here, unseen,
+     because the route planner reads its country figures and its filters through window.TripCompass. Nothing shows it. -->
+<div id="app" hidden>
   <p class="tagline" id="subtitle">Tourism scores for 160 countries from weather and culture &amp; nature. Narrow the map with filters for safety, flight time and cost level.</p>
 
   <div class="tc-controls">
@@ -671,7 +674,7 @@ body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
     <div class="inner" id="share-body"></div>
   </details>
   <p class="sync" id="sync"></p>
-  <div class="ownerbar foot" id="ownerbar" hidden><span>Signed in as <b id="own-name"></b></span><span class="acts"><button type="button" id="accountbtn">Account</button><button type="button" id="signout" hidden>Sign out</button><button type="button" class="btn" id="sharebtn" hidden>Sharing</button></span></div>
+  <div class="acct" id="ownerbar" hidden><span>&#9679; Signed in &middot; <span id="own-name"></span></span><span class="linkrow"><button type="button" class="btn" id="accountbtn">Account</button><button type="button" class="btn" id="signout" hidden>Sign out</button></span></div>
   <p class="ver">Version</p>
 </div>
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -689,7 +692,6 @@ body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 <script src="tapmap.js"></script>
 <script src="visitor.js"></script>
 <script src="plan.js"></script>
-<script src="swipe.js"></script>
 <script src="mylist.js"></script>
 </body>
 </html>
