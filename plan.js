@@ -16,9 +16,9 @@
   var PASS = (API && load('tc-signed') === 1) ? 'session' : '';   // signed in on this device (checked against the server further down)
   try{ localStorage.removeItem('srp-pass'); }catch(e){}
   var GUEST = !!META.guest || (!!META.site && (load('tc-signed') !== 1 || (!!API && !PASS)));
-  var ME = (!GUEST && load('tc-me')) || {}, ADMIN = !GUEST && !!ME.admin, UID = '', BUCKET = [], MYLINKS = {}, SHARED = [], shareNote = '';
+  var ME = (!GUEST && load('tc-me')) || {}, ADMIN = !GUEST && !!ME.admin, UID = '', MAIL = '', BUCKET = [], MYLINKS = {}, SHARED = [], shareNote = '';
   var PLACES = !GUEST && !ADMIN && load('tc-places') === 1;   // Places is for the admin's circle only. The database says who (my_places()); this is its last answer, kept on the device
-  var PUBLIC = !!META.site && GUEST;   // not signed in: Explore only
+  var PUBLIC = !!META.site && GUEST;   // not signed in: the front page only
   if(PUBLIC){
     document.getElementById('home-private').hidden = false;
     if(SHARE) document.getElementById('home-note').textContent = 'Someone shared a list or a trip with you. Sign in, or create an account, to open it.';
@@ -27,8 +27,6 @@
     document.getElementById('h-new').addEventListener('click', function(){ if(window.TCAccount) window.TCAccount.open('signup'); });
     if(OWNER_URL || SHARE) setTimeout(function(){ if(window.TCAccount) window.TCAccount.open(SHARE ? 'signup' : 'signin'); }, 400);
   }
-  // 4.0: for a signed-in person the name at the top leads straight to their profile (a visitor keeps the front page)
-  if(!GUEST){ var logoLink = document.querySelector('.mast h1 a'); if(logoLink) logoLink.setAttribute('href', 'profile/'); }
   var stateTimer = null;
   var SB = null;
   try{ if(API && window.supabase && window.supabase.createClient) SB = window.supabase.createClient(API.url, API.key); }catch(e){ SB = null; }
@@ -119,7 +117,7 @@
   function siteNote(msg){
     var m = el('site-msg'); if(!m || GUEST) return;
     m.textContent = siteState === 'nosql' && ADMIN ? 'Your changes to destinations, country data and the year planner are kept on this device. To have them on all your devices and on your friends\u2019 links, run db/2.0-additions.sql once in Supabase (see WEBAPP.md).'
-      : siteState === 'offline' ? 'Could not reach the database: your latest changes are kept on this device and are sent the next time you open Plan.' : (msg || '');
+      : siteState === 'offline' ? 'Could not reach the database: your latest changes are kept on this device and are sent the next time you open the Route planner.' : (msg || '');
   }
   function sitePush(k, msg){
     save('tc-site-' + k, SITE[k]);
@@ -255,7 +253,7 @@
       mgSel = d.i; mgNew = false; put(d.n + ' saved.' + note);
     };
     if(el('md-retire')) el('md-retire').onclick = function(){
-      if(!confirm((baseOf(cur.i) ? 'Retire ' : 'Delete ') + cur.n + '? It will no longer be listed in Plan.' + (baseOf(cur.i) ? ' You can bring it back later.' : ''))) return;
+      if(!confirm((baseOf(cur.i) ? 'Retire ' : 'Delete ') + cur.n + '? It will no longer be listed in the Route planner.' + (baseOf(cur.i) ? ' You can bring it back later.' : ''))) return;
       if(baseOf(cur.i)){ R.retired = gone; gone[cur.i] = 1; } else { R.added = added.filter(function(a){ return a.i !== cur.i; }); mgSel = ''; }
       put(cur.n + (baseOf(cur.i) ? ' retired.' : ' deleted.'));
     };
@@ -276,7 +274,7 @@
     var C = SITE.countries && typeof SITE.countries === 'object' ? SITE.countries : {}, dates = C.dates || {}, missing = {};
     D.forEach(function(d){ var n = cname(d); if(!tc.safety[n] || !tc.cost[n]) missing[n] = 1; });
     var miss = Object.keys(missing).sort(), isEdited = function(n){ return !!((C.safety && C.safety[n]) || (C.cost && C.cost[n]) || (C.nogo && (n in C.nogo))); };
-    var h = '<p>These figures drive the safety, cost and no-travel filters in Plan and Explore. Take them from the sources named at the foot of the Explore map, and note the day you checked.</p>'
+    var h = '<p>These figures drive the safety, cost and no-travel filters of the Route planner, and what the Bucket list says about each country. Note the day you checked them.</p>'
       + (miss.length ? '<p><b>' + miss.length + (miss.length === 1 ? ' country' : ' countries') + ' you can fly to ' + (miss.length === 1 ? 'has' : 'have') + ' no safety or cost figure, so the filters cannot act on ' + (miss.length === 1 ? 'it' : 'them') + ':</b> '
         + miss.map(function(n){ return '<button type="button" class="x" data-c="' + esc(n) + '">' + esc(n) + '</button>'; }).join(' ') + '</p>' : '')
       + '<div class="mrow"><select id="mc-pick" aria-label="Country to change"><option value="">Choose a country…</option>' + countryNames().map(function(n){ return opt(n, n + (isEdited(n) ? ', edited' : missing[n] ? ', no figures' : ''), mcSel); }).join('') + '</select></div>';
@@ -373,9 +371,11 @@
   }
   function renderBackup(){
     if(GUEST) return;
-    document.getElementById('own-name').textContent = ME.name || 'you';
-    document.getElementById('ownerbar').hidden = false; document.getElementById('sharebtn').hidden = !META.site; document.getElementById('signout').hidden = !META.site;
+    whoLine();
+    document.getElementById('ownerbar').hidden = false; document.getElementById('signout').hidden = !META.site;
   }
+  // The foot's account line, as on the profile: the email address once the session is known, the name until then.
+  function whoLine(){ document.getElementById('own-name').textContent = MAIL || ME.name || 'you'; }
   function rank(d){ var s = status(d); return score(d) + (s === 'w' ? 10 : s === 'i' ? 5 : 0); }
   // The price of n nights for the admin, or null when no figure is set for the destination.
   function price(d, n){ var p = priceOf(d); if(!p) return null; var stay = p.a * n; return {tax:p.t, stay:stay, total:p.t + stay}; }
@@ -599,10 +599,6 @@
     var go = function(){ location.href = location.pathname; };
     if(SB) SB.auth.signOut().then(go, go); else go();
   });
-  document.getElementById('sharebtn').addEventListener('click', function(){
-    var p = document.getElementById('friends'); p.open = true;
-    if(p.scrollIntoView) p.scrollIntoView({block:'start'});
-  });
   if(GUEST){
     state.show = 'all';
   }
@@ -612,7 +608,6 @@
   }, true);
 
   var views = {routes:document.getElementById('view-routes'), map:document.getElementById('view-map')};
-  var mapShown = false;
   var homeView = document.getElementById('view-home');
   var atHome = false, leaving = false;
   // 4.0: tells the other scripts of the page (visitor.js, mylist.js) that the view, the account or the role changed
@@ -626,20 +621,20 @@
     if(vis && vis.merge) vis.merge(SB, UID).then(go, go); else go();
   }
   function showView(v){
-    var sub = v;
-    if(v === 'when' || v === 'swipe' || v === 'month') v = 'map';   // the views inside Next
-    if(PUBLIC && v !== 'map') v = 'home';   // Plan is not available without a personal link or the sign-in
+    if(v === 'when' || v === 'swipe' || v === 'month') v = 'map';   // old addresses of views that are gone: the bucket list
+    if(PUBLIC) v = 'home';   // not signed in: the front page, whatever the address
     var isHome = !views[v] && !!homeView && (!OWNER_URL || PUBLIC);
     if(!views[v]) v = 'routes';
-    if(!isHome && v === 'routes' && !ADMIN && !PLACES){ v = 'map'; sub = 'map'; }   // the planner is the admin's and Places is for the admin's circle: everyone else gets their bucket list
+    if(!isHome && v === 'routes' && !ADMIN && !PLACES) v = 'map';   // the planner is the admin's and Places is for the admin's circle: everyone else gets their bucket list
     atHome = isHome;
     if(homeView) homeView.hidden = !isHome;
-    document.body.setAttribute('data-view', isHome ? 'home' : v);   // sets the section colour
+    document.body.setAttribute('data-view', isHome ? 'home' : v);
+    // the band: the name of what is open (the bucket list writes its own count under it)
+    el('page-h').textContent = isHome ? 'Travel Companion' : v === 'map' ? 'Bucket list' : ADMIN ? 'Route planner' : 'Places';
+    el('page-logo').hidden = !isHome; el('page-sub').textContent = '';
     views.routes.hidden = isHome || v !== 'routes'; views.map.hidden = isHome || v !== 'map';
     if(isHome){ tellPage(); goProfile(); return; }
-    var tc = window.TripCompass;
-    if(v === 'map' && tc && tc.map){ tc.map.invalidateSize(); if(!mapShown){ tc.map.setView([18, 12], 2); mapShown = true; } }
-    if(v === 'map' && window.TCMyList) window.TCMyList.shown(sub);
+    if(v === 'map' && window.TCMyList) window.TCMyList.shown();
     tellPage();
   }
   window.addEventListener('hashchange', function(){ showView(location.hash.slice(1)); });
@@ -659,11 +654,11 @@
   syncControls(); pushFilters(); render(); renderManage(); renderYear(); showView(location.hash.slice(1));
   sitePull();
   // ---------- accounts (version 3): each person's own lists, and what is shared by link ----------
-  function reloadAs(signed){ if(signed) save('tc-signed', 1); else forgetAdmin(); location.href = location.pathname + location.hash; }
+  function reloadAs(signed){ if(signed) save('tc-signed', 1); else forgetAdmin(); if(location.hash) location.reload(); else location.href = location.pathname; }   // with a # in the address, setting the same address again does not reload the page
   function cleanBucket(a){
     return (Array.isArray(a) ? a : []).map(function(x){ var t = txt(x && x.text, 120); if(!t) return null;
       var o = {id:txt(x.id, 12) || Math.random().toString(36).slice(2, 10), text:t, place:txt(x.place, 60), done:x.done === true};
-      // a place for the entry (Explore, My list): a country by name, a city by its code, a pin. Each is optional and checked.
+      // a place for the entry (Bucket list): a country by name, a city by its code, a pin. Each is optional and checked.
       var c = txt(x.country, 60); if(c) o.country = c;
       if(typeof x.code === 'string' && KNOWN[x.code]) o.code = x.code;
       if(typeof x.lat === 'number' && typeof x.lon === 'number' && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180){ o.lat = Math.round(x.lat * 1e4) / 1e4; o.lon = Math.round(x.lon * 1e4) / 1e4; }
@@ -685,7 +680,7 @@
     if(!SB || !UID){ tell('Kept on this device for now.'); return; }
     SB.from('user_data').update({bucket:BUCKET, updated_at:new Date().toISOString()}).eq('user_id', UID).then(function(r){ tell(r.error ? 'Kept on this device; could not save it to your account.' : (msg || '')); }, function(){ tell('Kept on this device; it will be saved when you are back online and change the list.'); });
   }
-  // The bucket list is shown and changed in Explore, under My list (mylist.js), through this small door.
+  // The bucket list is shown and changed on the Bucket list page (mylist.js), through this small door.
   window.TCPlan = {guest:GUEST, sb:function(){ return SB; }, uid:function(){ return UID; }, admin:function(){ return ADMIN; }, places:function(){ return PLACES; }, dests:function(){ return D; }, known:function(){ return KNOWN; }, countryOf:cname, bucket:function(){ return BUCKET; },
     setBucket:function(list, msg){ BUCKET = cleanBucket(list); saveBucket(msg); }, redrawSharing:function(){ renderSharing(); },
     // bucket lists other people shared with this person, and what this person said about each entry
@@ -754,15 +749,15 @@
     var dot = function(c){ return '<i class="whodot" style="background:' + (/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#566579') + '"></i>'; };
     var linkBox = function(kind, label, what){
       var L = MYLINKS[kind];
-      if(!L) return '<div class="shbox"><h4>' + label + '</h4><p>' + what + '</p><div class="mrow"><button type="button" class="btn" data-mk="' + kind + '">Create a link</button></div></div>';
+      if(!L) return '<div class="shbox"><h4>' + label + '</h4><p>' + what + '</p><div class="mrow"><button type="button" class="btn primary" data-mk="' + kind + '">Create a link</button></div></div>';
       var url = linkUrl(L.token);
       return '<div class="shbox"><h4>' + label + '</h4><input readonly value="' + esc(url) + '" aria-label="The link to ' + label.toLowerCase() + '" id="sh-url-' + kind + '">'
-        + '<div class="mrow"><button type="button" class="btn" data-cp="' + kind + '">Copy the link</button><a class="btn ghost" href="https://wa.me/?text=' + encodeURIComponent(url) + '" target="_blank" rel="noopener">Send on WhatsApp</a>'
+        + '<div class="mrow"><button type="button" class="btn primary" data-cp="' + kind + '">Copy the link</button><a class="btn" href="https://wa.me/?text=' + encodeURIComponent(url) + '" target="_blank" rel="noopener">Send on WhatsApp</a>'
         + '<button type="button" class="btn ghost" data-rs="' + kind + '">Replace the link</button><button type="button" class="btn ghost" data-st="' + kind + '">Stop sharing</button></div>'
         + '<p>Opened by: ' + (L.people.length ? L.people.map(function(p){ return dot(p.color) + esc(p.name) + ' <button type="button" class="x" data-rm="' + kind + '" data-u="' + esc(p.user_id) + '">Remove</button>'; }).join(', ') : 'nobody yet') + '.</p></div>';
     };
     var h = '<p>Nothing of yours is visible to anyone until you send a link. Whoever opens it, signed in to their own account, sees that list. A link can be passed on, so each one shows who has opened it.</p>'
-      + linkBox('wishlist', 'Your wishlist', PLACES ? 'Your Top 10 and the cities you marked Interested in Places.' : 'The places you marked Wishlist under Flights: where you would like to fly.')
+      + linkBox('wishlist', 'Your wishlist', PLACES ? 'Your Top 10 and the cities you marked Interested in Places.' : 'The places you marked Wishlist in the Route planner: where you would like to fly.')
       + linkBox('bucket', 'Your bucket list', 'The list you keep under Bucket list.')
       + '<h4 class="shhead">Shared with you</h4>' + (SHARED.length ? '' : '<p>Nothing yet. When someone sends you a link, open it while you are signed in and it appears here.</p>')
       + theirs.map(function(s){
@@ -772,7 +767,7 @@
             return '<div class="shbox"><h4>' + who + '\u2019s wishlist</h4><p>' + (codes.length || ints.length ? 'Top 10: ' + codes.length + ' \u00b7 Interested: ' + ints.length + '. Shown as stars on each destination in the list above: three for Top 10, one for Interested.' : 'Empty for now.') + '</p>' + leave + '</div>';
           }
           var items = cleanBucket(l.items);
-          return '<div class="shbox"><h4>' + who + '\u2019s bucket list</h4><p>' + (items.length ? items.length + (items.length === 1 ? ' entry' : ' entries') + '. <a href="#map">Open Bucket list</a> to read them and say which interest you.' : 'Empty for now.') + '</p>' + leave + '</div>';
+          return '<div class="shbox"><h4>' + who + '\u2019s bucket list</h4><p>' + (items.length ? items.length + (items.length === 1 ? ' entry' : ' entries') + '. They are under Shared with you, where you can add any of them to your own list.' : 'Empty for now.') + '</p>' + leave + '</div>';
         }).join('')
       + (trips.length ? '<div class="shbox"><h4>Trips</h4><ul>' + trips.map(function(s){ return '<li><a href="guide/?trip=' + encodeURIComponent(s.trip_id) + '">' + esc(s.title || 'Trip') + '</a> from ' + esc(s.owner_name) + (s.can_edit ? ', you can edit' : ', to view') + '</li>'; }).join('') + '</ul></div>' : '')
       + '<p id="sh-msg" role="status">' + esc(shareNote) + '</p>';
@@ -836,7 +831,7 @@
   }
   if(window.TCAccount) window.TCAccount.init(SB, {onAccount:function(a){
     if(!a || GUEST) return;
-    var was = ADMIN; ME = a; ADMIN = !!a.admin; el('own-name').textContent = a.name || 'you';
+    var was = ADMIN; ME = a; ADMIN = !!a.admin; whoLine();
     if(was !== ADMIN){ PLACES = !ADMIN && load('tc-places') === 1; applyRole(); render(); renderManage(); renderYear(); if(ADMIN) renderFresh(); showView(location.hash.slice(1)); }
   }});
   if(API && SB){
@@ -846,7 +841,7 @@
       if(!s && !GUEST){ if(navigator.onLine !== false) reloadAs(false); return; }      // the sign-in has ended
       if(!s) return;
       if(load('tc-uid') && load('tc-uid') !== s.user.id){ if(window.TCAccount) window.TCAccount.wipe(); save('tc-uid', s.user.id); reloadAs(true); return; }   // another person on the same device starts clean
-      UID = s.user.id; save('tc-uid', UID); startAccount(); goProfile();
+      UID = s.user.id; MAIL = typeof s.user.email === 'string' ? s.user.email.slice(0, 120) : ''; whoLine(); save('tc-uid', UID); startAccount(); goProfile();
     }, function(){});
     SB.auth.onAuthStateChange(function(ev){
       if(ev === 'SIGNED_IN' && GUEST) setTimeout(function(){ reloadAs(true); }, 0);

@@ -8,12 +8,13 @@ Since 4.0 the site has three sections, named for what a person is doing:
 
 | Section | Page | What it is for |
 |---|---|---|
-| Been | `profile/`, `flights/` | The profile: a globe, totals, objectives, stamps and "Next up". The flight log and the countries visited. Friends and the friends board. A visitor who is not signed in sees the front page instead, with a map to tap. |
-| Next | `index.html#map` | The bucket list, opening on "When to go". The bucket-list swipe. The month map. For the admin only, the route planner (`index.html#routes`); for the people the admin shared the wishlist link with, Places. |
-| Plan | `guide/` | One guide per trip: day-by-day itinerary, maps, bookings, checklist, practical facts, and the swipe on a trip's places. Each person's own trips, and trips shared with them by link. |
+| My profile | `profile/`, `flights/` | The profile: a globe, totals, objectives, stamps and milestones. Its tabs: Profile, Flight log (Log and Stats), Countries (`flights/#countries`), Friends with the friends board. A visitor who is not signed in sees the front page instead, with a map to tap. |
+| Bucket list | `index.html#map` | The bucket list: Where to go (a map), When to go, My bucket list, and Shared with you, where an entry of a friend's list can be added to your own. For the admin only, the route planner (`index.html#routes`); for the people the admin shared the wishlist link with, Places. |
+| Travel guides | `guide/` | One booklet per trip, with a cover: day-by-day itinerary, maps, bookings, checklist, practical facts, and the swipe on a trip's places. Each person's own trips, and trips shared with them by link. |
 
-Older parts of this file still say Explore (now Next), Plan (now the route planner inside Next), Guides (now Plan)
-and Flights (now the flight log inside Been).
+The names were Been, Next and Plan in 4.0.0; since 4.0.1 people read My profile, Bucket list and Travel guides.
+Older parts of this file still say Explore (now Bucket list), Plan (now the route planner inside Bucket list),
+Guides (now Travel guides) and Flights (now the flight log inside My profile).
 
 ## Contents
 
@@ -63,8 +64,8 @@ Do the steps in this order. Version 3.0 and 3.1 must already be in place: the sc
    and must stay there.
 4. **Site.** Upload the new files to a branch, wait for the **tests** check on GitHub to go green, then merge.
    Keep your own lines in `config.js`, and set `contact` there: the privacy note shows a warning while it is empty.
-5. **Check.** Open the site. The line at the foot of the page should read **Version 4.0.0**. Sign in as yourself:
-   you land on your profile; your trips, flight log and bucket list are all there; the route planner inside Next
+5. **Check.** Open the site. The line at the foot of the page should read **Version 4.0.1**. Sign in as yourself:
+   you land on your profile; your trips, flight log and bucket list are all there; the route planner inside Bucket list
    shows your prices. Sign in with a second account: it has no route planner and sees no price anywhere.
 
 Run the script when you switch the site, not days before. Once the script has run, the 3.x site shows a default
@@ -100,6 +101,13 @@ swipe answers with everything else.
 
 The full list is in [CHANGES-4.0.md](CHANGES-4.0.md). For the person running the site:
 
+- **4.0.1 (18 December 2026) needs no database change.** Upload the files as for any update; the version line
+  reads 4.0.1 and every phone refreshes its saved copy. The sections are now called My profile, Bucket list and
+  Travel guides. Removed at the owner's request: the bucket-list swipe, the "By month" map, "Next up" on the
+  profile, and the flight log's Map, Milestones and "To complete" views (a Milestones card is on the profile;
+  Countries is a tab of My profile). Old addresses still open the nearest page. Nothing anyone saved is deleted:
+  earlier bucket-list swipe answers stay in the account, unread by the Bucket list, and are still in "Download
+  my data".
 - **Staff-travel figures are private.** They are in the row `prices` of `site_data`, readable by the admin
   account only. The public file `data/destinations.js` carries no price and no tax. The figures remain in the
   history of the repository: rewriting the history is your decision.
@@ -284,8 +292,10 @@ figures. The app does not invent them: Manage country data lists them so that yo
 
 - Your Supabase project: everything people save, and their email addresses.
 - Cloudflare Turnstile or hCaptcha, when the bot check is on: at sign-up, sign-in and password reset.
-- OpenStreetMap (`tile.openstreetmap.org`): the map tiles you look at in Next, in Guides and in the flight log.
-  Esri (`services.arcgisonline.com`): map tiles in Next. The globe and the tap map of the profile use no tiles.
+- OpenStreetMap (`tile.openstreetmap.org`): the street maps you look at in Travel guides, and nowhere else since
+  4.0.1. Esri (`services.arcgisonline.com`): the Bucket list page may still ask it for a few background tiles,
+  because the month map of 3.x is built there unseen for the route planner's figures. The globe, the tap map,
+  the map of the bucket list, the Countries map and the flight log use no tiles.
 - Nothing for fonts: the typefaces are files of the site (`vendor/fonts/`).
 - Nothing for the pictures to share: they are drawn on the device and handed to the phone's share sheet.
 - Google Maps, Wikipedia, gov.uk, Viaggiare Sicuri, WhatsApp: only when you press one of their links.
@@ -321,19 +331,19 @@ Working on the code? Start with [HANDOVER.md](HANDOVER.md) (how it is built, the
 should go) and [BACKLOG.md](BACKLOG.md) (what is next, what was rejected).
 
 ```
-index.html            the front page for a visitor, and Next (markup and styles only; its scripts are files)
-profile/              Been: index.html, profile.js (the profile page)
-nav.js, tc.css        the Been / Next / Plan bar and the shared 4.0 look
+index.html            the front page for a visitor, and Bucket list (markup and styles only; its scripts are files)
+profile/              My profile: index.html, profile.js (the profile page)
+nav.js, tc.css        the main bar (My profile, Bucket list, Travel guides; ids been / next / plan) and the shared look
 globe.js, tapmap.js   the globe and the map of countries to tap (no tiles)
-friends.js, share.js, swipe.js, visitor.js   friends and the board, pictures to share, the bucket-list swipe, the front page
-plan.js, mylist.js, map.js   the route planner and Places, the bucket list, the month map
+friends.js, share.js, visitor.js   friends and the board, pictures to share, the front page
+plan.js, mylist.js, map.js   the route planner and Places, the bucket list, the country figures (its month map is no longer shown)
 account.js            the account window shared by every page: sign in, sign up, reset, name, your data, download, delete
 privacy.html          the privacy note
 lib.js                pure functions shared by the pages: dates, sunset, route order, totals, objectives, stamps, the globe's projection
 version.js            the version number, read by the pages and by the service worker
 theme.js              light / dark / same as device
 guide/                index.html, engine.js (everything about trips), styles.css (shared with the other pages)
-flights/              index.html, flights.js, airports.js, countries.js
+flights/              the flight log (Log, Stats) and Countries: index.html, flights.js, airports.js, countries.js
 sw.js                 service worker: site files network-first, viewed map tiles and saved tickets kept
 db/3.0-accounts.sql   accounts, ownership rules, links (includes the 2.0 additions)
 db/3.1-lists.sql      two functions for shared lists

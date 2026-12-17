@@ -35,12 +35,14 @@ apps share nothing but the folder.)
 | 3.0 | An account for every person, bucket list, sharing by link, privacy note | built and tested here, **never deployed** |
 
 | 3.1 | Explore from your own list, Places for everyone but the admin, countries on a map, the main page's scripts in files | built here, checked in a browser only, **never deployed** |
-| 4.0 | Been, Next, Plan; the profile, objectives, stamps; friends and a friends board; swipes; pictures to share; private prices, storage limits, own fonts, a public privacy note | built on 17 December 2026, checked in a browser on a stand-in database only, **database rules never run, never deployed** |
+| 4.0 | Three sections (Been, Next, Plan in 4.0.0); the profile, objectives, stamps; friends and a friends board; swipes; pictures to share; private prices, storage limits, own fonts, a public privacy note | built on 17 December 2026, checked in a browser on a stand-in database only, **database rules never run** when it was written |
+| 4.0.1 | The owner's ten changes of 18 December 2026 after seeing 4.0 live: the names My profile, Bucket list, Travel guides; one look; removals (see below). No database change | built on a machine without Node, checked in a browser on a stand-in database only |
 
-The code in this repository is 4.0 (`version.js` reads 4.0.0). It has one database script, `db/4.0-profile.sql`,
+The code in this repository is 4.0.1 (`version.js` reads 4.0.1). It has one database script, `db/4.0-profile.sql`,
 run after `db/3.0-accounts.sql` and `db/3.1-lists.sql`. It was built on a machine that could not run Node, git or
 Postgres: the three test suites run only in the GitHub Action, on every push (`.github/workflows/tests.yml`).
-What was checked and what was not is at the end of [CHANGES-4.0.md](CHANGES-4.0.md). Until that Action is green,
+What was checked and what was not is in [CHANGES-4.0.md](CHANGES-4.0.md): "Tested, and not" for 4.0.0 and
+"What was tested for 4.0.1" at the end. Until that Action is green,
 treat every access rule of 4.0 as unproven.
 
 **4.0 was built from one brief, dated 17 December 2026.** For that session the owner lifted "ask before building"
@@ -50,17 +52,30 @@ with no search and no directory) and 76 (limits per account: 200 MB of files, 8 
 agreements in section 3 apply again to everything after it. What came up and was not built is in BACKLOG.md,
 "Proposed, not built".
 
-**The site map since 4.0.** Three sections, named for what a person is doing:
+**The site map since 4.0.1.** Three sections. The words people read are in the first column; the ids in the
+second are what the code uses (`TCNav.render({ current })`) and they did not change. Never write Been, Next or
+Plan in text a person reads.
 
-| Bar | Address | What opens |
-|---|---|---|
-| **Been** | `profile/` | The profile. Sub-tabs: Profile, Flight log (`flights/`, with its own tabs), Friends (`profile/#friends`). A visitor who is not signed in gets the front page at `/` instead. |
-| **Next** | `index.html#map` | The bucket list on "When to go". Sub-tabs: When to go, Swipe (`#swipe`), By month (`#month`). The admin also has Route planner (`#routes`); an account in the admin's circle has Places there. |
-| **Plan** | `guide/` | Guides. Behaviour unchanged; they gained the swipe on a trip's places. |
+| Bar | Id | Address | What opens |
+|---|---|---|---|
+| **My profile** | `been` | `profile/` | The profile: globe, totals, objectives, stamps, a Milestones card. Tabs, the same on every page of the section (`TCNav.profileTabs`): Profile, Flight log (`flights/`, which has Log and Stats and nothing else), Countries (`flights/#countries`), Friends (`profile/#friends`). A visitor who is not signed in gets the front page at `/` instead. |
+| **Bucket list** | `next` | `index.html#map` | One page in this order: Where to go (a map), When to go, My bucket list, Shared with you (each entry of a list shared by a friend or by link has "Add to my list"). The admin also has the tab Route planner (`#routes`); an account in the admin's circle has Places there. |
+| **Travel guides** | `plan` | `guide/` | The list of trips as a shelf of covers (`a.gd-cover`). Inside a trip, one row of tabs at the top (`#tabs .tab`), and the swipe on the trip's places. |
 
-A signed-in person who opens `/` is sent to `profile/`. Old addresses keep working. In this file "Explore" means
-Next, "Plan" (the admin's planner) means the route planner inside Next, "Guides" means Plan, and "Flights" means
-the flight log inside Been: the older sections below still use the old words, and so does the code.
+A signed-in person who opens `/` is sent to `profile/`. Old addresses keep working: `index.html#month`, `#swipe`
+and `#when` open the Bucket list; `flights/#map`, `#milestones` and `#complete` open the Log. In this file
+"Explore" and "Next" mean the Bucket list, "Plan" (the admin's planner) means the route planner inside it,
+"Guides" means Travel guides, and "Flights" and "Been" mean the flight log and My profile: the older sections
+below still use the old words, and so does the code.
+
+**Menus.** The main bar of three is the only thing at the bottom of a phone. Every other menu is a row of tabs
+at the top, under the header: the tabs of a section (`TCNav.subtabs`, `TCNav.profileTabs`), Log and Stats in
+the flight log, the tabs of a trip. The profile page is the reference for the look of every page.
+
+**Removed in 4.0.1, at the owner's request** (do not bring back without asking; BACKLOG.md has the list): the
+bucket-list swipe and its file `swipe.js`; "By month"; "Next up" on the profile, its "Plan this trip" button and
+the dashed arc on the globe; the flight log's Map, strip of figures, Milestones view and "To complete"; the
+trip's own bar at the bottom of a phone.
 
 **Going live, as of 14 December 2026.** The owner pushed 3.1 to a branch on 13 December and the Action was green
 (logic, database rules, browser). The printout of the real database matched `tests/db/fixture.sql`, and every
@@ -146,32 +161,34 @@ These are standing agreements. Keep them.
 No framework, no build step, no package manager for the site itself. Static files, served as they are.
 
 ```
-index.html         The front page for a visitor, and Next. Markup and styles only (no inline script).
-profile/           index.html, profile.js: the profile, the home of Been (4.0). window.TCProfile.
-nav.js             window.TCNav: the Been / Next / Plan bar on every page, sub-tabs, icons, the iPhone install hint (4.0)
+index.html         The front page for a visitor, and Bucket list. Markup and styles only (no inline script).
+profile/           index.html, profile.js: the profile, the home of My profile (4.0). window.TCProfile.
+nav.js             window.TCNav: the main bar on every page (render), the tabs of a section (subtabs), the four tabs
+                   of My profile (profileTabs), icons, the iPhone install hint
 tc.css             the shared 4.0 look. Every class starts with tc- and has its markup in a comment in the file.
 globe.js           window.TCGlobe: the globe on a canvas, from the country shapes. No tiles. Also draws the share pictures.
 tapmap.js          window.TCTapMap: a map of countries to tap. No tiles. Stores nothing itself.
 visitor.js         window.TCVisitor: the bar on index.html, the front page, the one-time move of a visitor's ticks
-swipe.js           window.TCSwipe: the bucket-list swipe in Next
 friends.js         window.TCFriends: the friend link, friends, a friend's profile, the friends board
 share.js, share.css  window.TCShare: the pictures to share ("My map", "My year"), drawn on the device
-map.js             Next, By month: the world map ("TripCompass"), with the weather and country figures
+map.js             window.TripCompass: the weather and country figures. It still builds the month map of 3.x, in a
+                   part of index.html that is never shown, because the route planner reads its figures and filters
 plan.js            the route planner (the admin) and Places (the admin's circle); the account's lists; sharing
-mylist.js          Next: the bucket list with figures, its map, "When to go"
+mylist.js          Bucket list: its map, "When to go", the list with figures, "Shared with you" and "Add to my list"
 world.js           window.TCWorld: the country shapes decoded, joined to flights/countries.js. Tested.
 data/              world.js (the shapes), destinations.js (the 200 built-in destinations, without prices since 4.0)
 account.js         window.TCAccount: the sign-in window shared by every page, "Your data", download, delete, the wipe
 lib.js             window.TCLib: pure functions (dates, sunset, route order, timetable; since 4.0 totals, objectives,
-                   stamps, badges, ranking, the seasonal deck, the globe's projection, arcs, sizes). Tested.
+                   stamps, badges, ranking, the globe's projection, arcs, sizes). Tested. seasonSplit, nextUp,
+                   comingMonths and swipeDeck are still there and tested; no page calls them since 4.0.1.
 theme.js           light / dark / same as device; stamps the version on every page; draws the bar on the privacy note
 version.js         the version number; also read by the service worker
 config.js          Supabase address and publishable key, bot-check site key, contact address. Public.
 privacy.html       the privacy note
-guide/index.html   shell of the trip guides
-guide/engine.js    everything about trips (about 1,800 long lines)
+guide/index.html   shell of Travel guides
+guide/engine.js    everything about trips (about 1,800 long lines): the shelf of covers, the wizard, one trip
 guide/styles.css   base colours and older classes, shared by Guides, the flight log, the profile and the privacy note
-flights/           index.html, flights.js, airports.js (data), countries.js (data)
+flights/           the flight log (Log, Stats) and Countries: index.html, flights.js, airports.js (data), countries.js (data)
 sw.js              service worker
 vendor/            Leaflet 1.9.4, supabase-js 2.119.2, SortableJS 1.15.6, and the fonts in vendor/fonts/: Barlow
                    Condensed, IBM Plex Sans, IBM Plex Mono, with fonts.css (see vendor/THIRD_PARTY.md)
@@ -191,13 +208,15 @@ names in its own style block.
 Each page creates its own Supabase client and hands it to `TCAccount.init(client, { onAccount })`.
 
 - `index.html` decides at load, from `localStorage['tc-signed']`, whether to draw the visitor's page (the front
-  page with the map to tap, and the month map) or the signed-in page, then checks the session and **reloads** if
-  the guess was wrong. Keep that pattern or replace it everywhere; do not mix. A signed-in person at `/` with no
+  page with the map to tap) or the signed-in page, then checks the session and **reloads** if the guess was
+  wrong (`reloadAs` in `plan.js`; with a `#` in the address it calls `location.reload()`, because setting the
+  same address again does not reload). Keep that pattern or replace it everywhere; do not mix. A signed-in person at `/` with no
   hash is sent to `profile/`.
 - Every page loads `nav.js` and has no bar markup of its own. The page calls `TCNav.render({ current, signed })`
-  once it knows whether somebody is signed in, and again when that changes. `signed` only chooses where "Been"
+  once it knows whether somebody is signed in, and again when that changes. `signed` only chooses where "My profile"
   leads; it decides nothing about what a person may see.
-- `profile/profile.js` draws from the person's own rows through `TCLib`, saves the summary friends read
+- `profile/profile.js` draws from the person's own rows through `TCLib` (the Milestones card from the flight
+  rows, `TCProfile.milestones`), saves the summary friends read
   (`summary_save`, after the countries: a stamp must be among the saved countries), and hands over to
   `TCShare.open(data)` and `TCFriends.mount(el, ctx)` when those scripts are loaded.
 - `guide/engine.js` reloads on any change of signed-in person (`handleAuth`). In it, the variable `admin` means
@@ -207,7 +226,8 @@ Each page creates its own Supabase client and hands it to `TCAccount.init(client
 ### A trip in `guide/engine.js`
 
 `boot()` reads the address: `?trip=ID` opens a trip, `?new=1` the wizard, nothing the list. `start(T, SH, ACC)`
-draws one trip. `SH` is always empty now (it was the personal-link mode). `ACC` is what the person may do:
+draws one trip. With no trip in the address it draws the shelf of covers (`a.gd-cover`, one per trip). `SH` is
+always empty now (it was the personal-link mode). `ACC` is what the person may do:
 
 ```
 ACC = { role: 'owner' | 'edit' | 'view', bookings: true | false, by: 'name of the owner', share: 'id of the link' }
@@ -231,6 +251,10 @@ merge (see section 11).
 
 Text from an assistant enters through `parseAi()`, then `cleanPlaces()` / `sanePlace()` / `sanePractical()`, which
 bring every field within limits. Anything new that takes outside text must go through the same kind of gate.
+
+Trips made before 4.0.1 can hold a few Italian words in their saved text ("Come muoversi", "Gratis"). `OLD_IT`
+in `engine.js` is a small table of those words and `en()` shows the English for them. It changes what is
+shown, never what is stored.
 
 ### Plan in `index.html`
 
@@ -271,14 +295,14 @@ the main font files are saved at install, the others when first used.
 |---|---|---|
 | `tripdata:`, `tripplan:`, `trippriv:`, `triprole:`, `tripdirty:`, `tripdone:`, `tripmaps:` + id, `triplist` | saved trips, their state, the ticks on stops; a trip's swipe answers as last read (`tripdata:swipes:` + id) and the person's unsent answers (`tripdirty:swipes:` + id) | wiped |
 | `tc-me`, `tc-signed`, `tc-uid`, `lastuid`, `adminok` | who is signed in on this device | wiped |
-| `tc-bucket`, `tc-bpicks`, `tc-shared`, `tc-welcomed`, `tc-best`, `srp-flags`, `srp-picks-*` | lists, picks, shared lists, best months | wiped |
+| `tc-bucket`, `tc-bpicks`, `tc-shared`, `tc-welcomed`, `tc-best`, `srp-flags`, `srp-picks-*` | lists, picks, shared lists, best months (`tc-best` is still written by the Bucket list; nothing reads it since the profile lost "Next up") | wiped |
 | `tc-profile`, `tc-stamps-seen` | the last profile drawn; which stamps were already shown | wiped |
 | `tc-places` | the answer of `my_places()` | wiped |
 | `tc-site-prices`, `tc-site-year`, `tc-site-dirty-*` | the admin's figures and unsent changes | wiped |
 | `tc-visitor` | countries a visitor ticked before having an account; cleared once merged | wiped |
 | `comp:`, `srp-owner`, `srp-pass`, `srp-friends`, `srp-invites`, `srp-name` | left from 1.3 to 3.0 | wiped |
 | session: `tc-friend`, `tc-friend-note` | a friend link that was opened, until it is answered | wiped |
-| session: `tc-newtrip`, `tc-share`, `tc-newpass` | a hand-over between two pages; gone when the tab closes | not wiped |
+| session: `tc-newtrip`, `tc-share`, `tc-newpass` | a hand-over between two pages; gone when the tab closes (`tc-newtrip` is written by "Plan this trip" on a bucket-list entry only) | not wiped |
 | `tc-theme` | light, dark or same as device | stays: a choice about the device |
 | `tc-ios-hint` | that the iPhone install hint was closed | stays: a choice about the device, not about the person |
 | `tc-fx`, `tc-home-cur`, `srp-prefs` | the converter's last rate and currency; the planner's filters | stays |
@@ -358,10 +382,11 @@ user_data.bucket    [{ id, text, place, done, country (a shape's name), code (a 
 user_data.year      { year, allow, trips:[{ id, code, start, nights, leave }] }
 user_data.objectives [{ id, type:'countries'|'continents'|'bucket'|'flights'|'km', target, by?, year? }]   at most 5
 user_data.settings  { home:'LHR', home_name, home_lat, home_lon, share_bucket: true|false }
-user_data.swipes    { '<owner id>:<entry id>': 'y' | 'n' }   the bucket-list swipe; never touches plan.f
+user_data.swipes    { '<owner id>:<entry id>': 'y' | 'n' }   answers of the bucket-list swipe of 4.0.0. Kept; the Bucket
+                    list no longer reads or writes it; "Download my data" still includes it
 summaries.data      { countries, codes, flights, km, flights_year, km_year (counted by the database),
                       continents, countries_year, continents_year, stamps:[{cc, year}], objectives:[{label, value, target}],
-                      home, next:{text, code} (sent by the device, range-checked) }
+                      home, next (sent by the device, range-checked; always null since 4.0.1) }
 site_data prices    { CODE: { a stay £/night, t taxes £ } }   private: the admin only
 site_data routes    { edits:{CODE:destination}, added:[destination], retired:{CODE:1}, checked:'YYYY-MM' }
 site_data countries { safety:{name:{l,r}}, cost:{name:{d}}, nogo:{name:bool}, dates:{safety,cost,nogo} }
@@ -389,7 +414,7 @@ script".
 5. Nothing is fetched ahead from OpenStreetMap. No new outside service without the owner's approval, a line in
    the privacy note, and its host in each page's content security policy.
 6. A trip's owner column cannot be changed from the app (column-level grant). `set_admin()` no longer moves trips.
-7. No inline event handlers, no `eval`, no inline scripts on Guides, Flights or the privacy note.
+7. No inline event handlers, no `eval`, no inline scripts on any page.
 8. Vendor files are copies of official releases, unchanged, with version and licence in `vendor/THIRD_PARTY.md`.
 9. Every release: change `version.js`, add `CHANGES-x.y.md`, update WEBAPP.md, run all three test suites.
 
@@ -462,8 +487,8 @@ it to; hostile text arriving through an assistant's answer, a pasted file or a s
    (`dataHtml()` in `account.js`) and the privacy note was rewritten. Still to do, always: keep the panel and
    the note true whenever a service, a rule or a stored field changes. This is not legal advice; the owner
    answers for the note.
-10. **A map tile provider.** Street maps in Guides and the flight log use OpenStreetMap's own tile servers. That
-    is within its policy for light use. A provider must be chosen before traffic grows.
+10. **A map tile provider.** Street maps in Travel guides use OpenStreetMap's own tile servers (the flight log
+    loads no tiles since 4.0.1). That is within its policy for light use. A provider must be chosen before traffic grows.
 
 Never weaken a rule to make a feature easier. If a feature needs one person to read another's data, it needs a
 function with its own check and its own test.
@@ -550,8 +575,9 @@ How to build it (BACKLOG items A-1 to A-5):
 - **A bucket list sent by link shows its notes**; friends never get them. Two rules for one list.
 - **A summary is saved from the person's own profile page**, so it is as fresh as their last visit.
 - **Leaving a trip keeps your swipe answers** on it until the place, the trip or the account goes.
-- **The flight log keeps an orange accent** of its own; on white its contrast is 4.19 to 1, under the 4.5 the
-  rest of the site keeps.
+- **The month map is built unseen.** `map.js` still draws the 3.x map into a hidden part of `index.html`, and its
+  tile layer may ask Esri for a few tiles. Taking the figures out of `map.js` would end that.
+- **The old "Share card"** is still on Stats and Countries in the flight log, next to the profile's newer Share.
 - **The old staff-travel figures are still in the repository's history.** Rewriting it is the owner's decision.
 - **Photo Atlas**: 15 of its 207 tests fail off Windows (12 in the Android path, as expected). One fails because
   the copy of the repository handed over had no `.gitignore`; check that the real repository has one.

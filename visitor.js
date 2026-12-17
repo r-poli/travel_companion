@@ -1,7 +1,7 @@
-/* The main page's own small script (4.0): the Been / Next / Plan bar, the front page for a visitor, and the one-time
+/* The main page's own small script (4.0): the bar (My profile / Bucket list / Travel guides), the front page for a visitor, and the one-time
    move of a visitor's ticks into their account.
 
-   The bar.  TCNav.render() is called here for index.html: "Been" is current on the front page, "Next" everywhere
+   The bar.  TCNav.render() is called here for index.html: "My profile" is current on the front page, "Bucket list" everywhere
              else on this page. It is drawn again whenever plan.js says the view or the account changed ('tc-plan').
 
    A visitor (not signed in) at "/" sees the front page: what the site is in one line, the tap-the-map start

@@ -1,16 +1,23 @@
-/* Next: a person's bucket list with what the app knows about each place, opening on "When to go".
-   For every entry with a country, a pin or a city: the best months, whether now is a good time, safety, cost,
-   the UK travel advice link and the flight time from the person's home city. A map of the list, the entries in
-   three groups (good in the coming three months, later in the year, season not known: TCLib.seasonSplit), and
-   the year at a glance.
+/* Bucket list: a person's own list with what the app knows about each place.
+   The page has three sections, in this order, and then the lists other people share:
+     Where to go      a map of the entries
+     When to go       the year at a glance: which entries are good in which month
+     My bucket list   the entries, as one list (the "Order" choice sorts it; no groups), each with its best months,
+                      whether now is a good time, safety, cost, the UK travel advice link and the flight time from home
+     Shared with you  the bucket lists other people share with this person, grouped by person, each entry with
+                      "Add to my list": lists shared by link (3.1: TCPlan.sharedBuckets()) and the lists of friends who
+                      switched on "Let friends see my bucket list" (friends(), then friend_bucket(friend) for each, at
+                      most 20 friends). The database decides what comes through: never a friend's note. A database
+                      without the 4.0 update, no friends or no connection: no friends' lists, and nothing fails.
+                      A copy never carries the other person's note, and is marked both: ['their name'].
 
-   4.0: the views inside Next are links drawn with TCNav.subtabs: When to go (#map), Swipe (#swipe, swipe.js),
-   By month (#month, the world map of map.js), and Route planner (the admin) or Places (the admin's circle) at
-   #routes. Who gets the last one is the database's answer, read through TCPlan.admin() and TCPlan.places().
+   The tabs of the section are links drawn with TCNav.subtabs in the navy band: Bucket list (#map), and Route planner
+   (the admin) or Places (the admin's circle) at #routes. Who gets the last one is the database's answer, read through
+   TCPlan.admin() and TCPlan.places(). Old addresses (#month, #swipe, #when) open the Bucket list.
    The flight time is "about", from the home city in user_data.settings (home_lat, home_lon, home_name): with no
    home city there is no time at all, and one link "Set your home city". Nothing is measured from London.
-   Device: writes localStorage 'tc-best' ({ entryId: '010000000000' }, the best months of each entry, which the
-   profile's "Next up" reads); reads 'tc-profile' (the profile's saved copy) for the home city before the account
+   Device: writes localStorage 'tc-best' ({ entryId: '010000000000' }, the best months of each entry: nothing reads it
+   since the profile's "Next up" card went in 4.0.1); reads 'tc-profile' (the profile's saved copy) for the home city before the account
    answers. Both are wiped at sign-out by account.js.
 
    The list itself is kept by plan.js (user_data.bucket); this file reads and writes it through window.TCPlan.
@@ -21,7 +28,7 @@
               country = a shape's name; lat/lon = a pin (first = its name); code = one of the cities. All optional.
               stops = further places of the same entry, [{ lat, lon, country, name }], for a trip through several places.
               best = the months the person says are best (twelve 0s and 1s), in place of the app's; note = a line of their own.
-              doneOn = the day it was ticked done ('YYYY-MM-DD'); both = the names of the people it was copied from by swiping.
+              doneOn = the day it was ticked done ('YYYY-MM-DD'); both = the names of the people it was copied from.
    The places of an entry can be typed as pins, or pasted: an assistant's answer, Google Maps links or an export
    (TCLib.parsePlaces). Pasted text is data: it is checked, cut to length and escaped like everything else.
    "Plan this trip" hands the places to the trip form through sessionStorage (tc-newtrip), on this device only. */
@@ -29,9 +36,9 @@
 'use strict';
 var P = window.TCPlan, tc = window.TripCompass, W = window.TCWorld, Lib = window.TCLib;
 var $ = function (id) { return document.getElementById(id); };
-var tabs = $('next-tabs'), pane = $('mylist'), month = $('app'), deck = $('swipe');
-if (!tabs || !pane || !month) return;
-if (!P || P.guest || !Lib) return;                       // not signed in: Explore is the month map alone, as before
+var tabs = $('next-tabs'), pane = $('mylist');
+if (!tabs || !pane) return;
+if (!P || P.guest || !Lib) return;                       // not signed in: the front page, drawn by visitor.js
 
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 var SHORT = MONTHS.map(function (m) { return m.slice(0, 3); }), MON = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -47,7 +54,7 @@ var isShape = {}; shapes.forEach(function (s) { isShape[s.name] = 1; });
 var sort = 'soon', editing = '', pts = [], pinMode = false, map = null, layer = null, pins = null, note = '', best = '000000000000';
 var MAXP = 20;   // places in one entry
 var HOME = null;   // the person's home city, { at: [lat, lon], name }, from user_data.settings; null = none set
-var VIEW = 'when'; // the view of Next that is open: when, swipe, month
+var FRIENDS = [];  // the bucket lists of friends who share theirs: [{ owner, name, color, entries }] (see loadFriends)
 function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
 function homeOf(s) {
   if (!s || typeof s.home_lat !== 'number' || typeof s.home_lon !== 'number' || Math.abs(s.home_lat) > 90 || Math.abs(s.home_lon) > 180) return null;
@@ -124,7 +131,7 @@ function body(x, f) {
   return h;
 }
 function card(x) {
-  var f = facts(x), where = whereOf(x, f), h = '<li class="mlcard' + (x.done ? ' done' : '') + '" data-id="' + esc(x.id) + '"><label class="mlhead"><input type="checkbox" data-done="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + ' aria-label="Done">'
+  var f = facts(x), where = whereOf(x, f), h = '<li class="mlcard tc-card' + (x.done ? ' done' : '') + '" data-id="' + esc(x.id) + '"><label class="mlhead"><input type="checkbox" data-done="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + ' aria-label="Done">'
     + '<span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></label>';
   if (x.both && x.both.length) h += '<p class="mlboth">Wanted by you and ' + esc(x.both.join(', ')) + '</p>';
   h += body(x, f);
@@ -133,8 +140,8 @@ function card(x) {
   var pk = (P.picksOnMine ? P.picksOnMine() : {})[x.id];
   if (pk && (pk.i.length || pk.x.length)) h += '<span class="wchips">' + pk.i.map(function (n) { return '<i class="wchip t" title="' + esc(n) + ': Interested">' + esc(n) + ' \u2605</i>'; }).join('')
     + pk.x.map(function (n) { return '<i class="wchip no" title="' + esc(n) + ': Not interested">' + esc(n) + ' \u2715</i>'; }).join('') + '</span>';
-  h += '<p class="mlacts">' + (x.done ? '' : '<a data-plan="' + esc(x.id) + '" href="' + esc(guideLink(x, f, where)) + '">Plan this trip</a>') + (f.url ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">UK travel advice</a>' : '')
-    + '<button type="button" class="x" data-edit="' + esc(x.id) + '">Change</button><button type="button" class="x" data-rm="' + esc(x.id) + '">Remove</button></p></li>';
+  h += '<p class="mlacts">' + (x.done ? '' : '<a class="btn" data-plan="' + esc(x.id) + '" href="' + esc(guideLink(x, f, where)) + '">Plan this trip</a>') + (f.url ? '<a class="tc-textbtn" href="' + esc(f.url) + '" target="_blank" rel="noopener">UK travel advice</a>' : '')
+    + '<button type="button" class="tc-textbtn" data-edit="' + esc(x.id) + '">Change</button><button type="button" class="tc-textbtn" data-rm="' + esc(x.id) + '">Remove</button></p></li>';
   return h;
 }
 // Start a trip guide from an entry: its name, where it is, and the first good month go to the trip form.
@@ -145,22 +152,90 @@ function guideLink(x, f, where) {
   if (placesOf(x).length) q += '&from=' + encodeURIComponent(x.id);   // the places travel in sessionStorage, written when the link is pressed
   return q;
 }
-// A list someone shared with this person: the same figures, and two buttons to say what interests them.
+// ---------- Shared with you ----------
+// One group per person: { key, owner, name, color, link (true = shared by link), items }. A list shared by link comes
+// first; a friend's entry that the same person already shares by link (same name, same title) is shown once.
+function sharedGroups() {
+  var out = [], seen = {};
+  (P.sharedBuckets ? P.sharedBuckets() : []).forEach(function (s) {
+    s.items.forEach(function (x) { seen[String(s.name).toLowerCase() + '|' + String(x.text).toLowerCase()] = 1; });
+    out.push({ key: s.id, name: s.name, color: s.color, link: true, items: s.items });
+  });
+  FRIENDS.forEach(function (g) {
+    var items = g.entries.filter(function (x) { var twin = g.name.toLowerCase() + '|' + String(x.text).toLowerCase(); if (seen[twin]) return false; seen[twin] = 1; return true; });
+    if (items.length) out.push({ key: 'f:' + g.owner, name: g.name, color: g.color, link: false, items: items });
+  });
+  return out;
+}
+// A list shared by link keeps what 3.1 showed (the figures, and two buttons to say what interests this person); a
+// friend's list has the figures. Every entry has one button, "Add to my list", or says "On your list".
 function sharedHtml() {
-  var lists = P.sharedBuckets ? P.sharedBuckets() : [], mine = {};
+  var groups = sharedGroups(), mine = {};
   P.bucket().forEach(function (y) { mine[y.text.toLowerCase()] = 1; });
-  return lists.map(function (s) {
+  if (!groups.length) return '<p class="mlquiet">Nothing is shared with you yet. Friends who share their bucket list appear here. <a href="profile/#friends">Invite a friend</a></p>';
+  return groups.map(function (s) {
     var dot = '<i class="whodot" style="background:' + (/^#[0-9a-fA-F]{6}$/.test(s.color || '') ? s.color : '#566579') + '"></i>';
-    return '<div class="mlsh"><h2 class="mlh">' + dot + esc(s.name) + '\u2019s bucket list</h2><button type="button" class="x" data-leave="' + esc(s.id) + '">Remove from my list</button></div>'
-      + '<p class="mlnote">Say which of these interest you. ' + esc(s.name) + ' sees your answers.</p>'
-      + '<ul class="mllist">' + (s.items.length ? s.items.map(function (x) {
-          var f = facts(x), where = whereOf(x, f), v = P.pickOf(s.id, x.id);
-          return '<li class="mlcard' + (x.done ? ' done' : '') + '"><div class="mlhead"><span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></div>' + body(x, f)
-            + '<div class="mlpick"><button type="button" data-share="' + esc(s.id) + '" data-item="' + esc(x.id) + '" data-v="i" aria-pressed="' + (v === 'i') + '">Interested</button>'
-            + '<button type="button" data-share="' + esc(s.id) + '" data-item="' + esc(x.id) + '" data-v="x" aria-pressed="' + (v === 'x') + '">Not interested</button></div>'
-            + '<p class="mlacts">' + (mine[String(x.text).toLowerCase()] ? '<span class="mlhave">On your list</span>' : '<button type="button" class="mlcopy" data-copy="' + esc(x.id) + '" data-from="' + esc(s.id) + '">Add to my list</button>') + '</p></li>';
-        }).join('') : '<li class="empty">Empty for now.</li>') + '</ul>';
+    return '<section class="tc-card mlshare" data-group="' + esc(s.key) + '"><div class="mlsh"><h3 class="mlshname">' + dot + esc(s.name) + '<small>' + (s.link ? 'Shared with a link' : 'A friend') + '</small></h3>'
+      + (s.link ? '<button type="button" class="tc-textbtn" data-leave="' + esc(s.key) + '">Remove from my list</button>' : '') + '</div>'
+      + (s.link ? '<p class="mlnote">Say which of these interest you. ' + esc(s.name) + ' sees your answers.</p>' : '')
+      + '<ul class="mlrows">' + (s.items.length ? s.items.map(function (x) {
+          var f = facts(x), where = whereOf(x, f), v = s.link ? P.pickOf(s.key, x.id) : '';
+          return '<li' + (x.done ? ' class="done"' : '') + '><div class="mlhead"><span><b>' + esc(x.text) + '</b>' + (where ? '<small>' + esc(where) + '</small>' : '') + '</span></div>' + body(x, f)
+            + (s.link ? '<div class="mlpick"><button type="button" data-share="' + esc(s.key) + '" data-item="' + esc(x.id) + '" data-v="i" aria-pressed="' + (v === 'i') + '">Interested</button>'
+              + '<button type="button" data-share="' + esc(s.key) + '" data-item="' + esc(x.id) + '" data-v="x" aria-pressed="' + (v === 'x') + '">Not interested</button></div>' : '')
+            + '<p class="mlacts">' + (mine[String(x.text).toLowerCase()] ? '<span class="mlhave">On your list</span>' : '<button type="button" class="btn" data-copy="' + esc(x.id) + '" data-from="' + esc(s.key) + '">Add to my list</button>') + '</p></li>';
+        }).join('') : '<li class="mlnote">Empty for now.</li>') + '</ul></section>';
   }).join('');
+}
+// The bucket lists of friends. The database decides what comes through: friends() gives the person's friends, and
+// friend_bucket(friend) gives a friend's entries only when that friend switched sharing on (never a note). At most 20
+// friends are asked. A database without the 4.0 update, no friends or no connection: no lists.
+var askedFriends = false;
+function loadFriends() {
+  var sb = P.sb && P.sb(), uid = P.uid && P.uid();
+  if (askedFriends || !sb || !uid || !sb.rpc) return;
+  askedFriends = true;
+  var none = function () { return []; }, got;
+  try {
+    got = sb.rpc('friends').then(function (r) {
+      if (!r || r.error || !Array.isArray(r.data)) return [];
+      var list = r.data.filter(function (f) { return f && typeof f.user_id === 'string' && f.user_id && f.user_id !== uid; }).slice(0, 20);
+      return Promise.all(list.map(function (f) {
+        var skip = function () { return null; };
+        try {
+          return sb.rpc('friend_bucket', { p_user: f.user_id }).then(function (b) {
+            if (!b || b.error || !Array.isArray(b.data) || !b.data.length) return null;
+            var entries = b.data.slice(0, 200).filter(function (x) { return x && typeof x.text === 'string' && x.text.trim() && x.id != null; }).map(friendEntry);
+            return entries.length ? { owner: f.user_id, name: String(typeof f.name === 'string' && f.name.trim() ? f.name.trim() : 'Someone').slice(0, 60), color: f.color, entries: entries } : null;
+          }, skip);
+        } catch (e) { return null; }
+      })).then(function (groups) { return groups.filter(Boolean); }, none);
+    }, none);
+  } catch (e) { got = []; }
+  Promise.resolve(got).then(function (list) { FRIENDS = Array.isArray(list) ? list : []; if (FRIENDS.length && !pane.hidden) render(); }, function () { });
+}
+// A friend's entry as the page uses it: only the fields the page knows, each checked. Whatever else arrives is dropped,
+// a note included (the database does not send one).
+function friendEntry(x) {
+  var o = { id: String(x.id).slice(0, 40), text: String(x.text).trim().slice(0, 120), place: typeof x.place === 'string' ? x.place.slice(0, 60) : '', done: x.done === true };
+  if (typeof x.country === 'string' && x.country) o.country = x.country.slice(0, 60);
+  if (typeof x.lat === 'number' && typeof x.lon === 'number' && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180) { o.lat = x.lat; o.lon = x.lon; if (typeof x.first === 'string' && x.first) o.first = x.first.slice(0, 60); }
+  if (typeof x.best === 'string' && /^[01]{12}$/.test(x.best)) o.best = x.best;
+  if (Array.isArray(x.stops)) o.stops = x.stops.slice(0, 19).filter(function (s) { return s && typeof s.lat === 'number' && typeof s.lon === 'number'; }).map(function (s) { var q = { lat: s.lat, lon: s.lon }; if (typeof s.country === 'string' && s.country) q.country = s.country.slice(0, 60); if (typeof s.name === 'string' && s.name) q.name = s.name.slice(0, 60); return q; });
+  return o;
+}
+// Copy an entry someone shares onto my own list: once (matched by its title), without their note, marked with their name.
+function addShared(key, id) {
+  var g = sharedGroups().filter(function (s) { return s.key === key; })[0], src = g && g.items.filter(function (y) { return String(y.id) === id; })[0], list = P.bucket().slice();
+  var tell = function (m) { if ($('ml-shmsg')) $('ml-shmsg').textContent = m; };
+  if (!src) return;
+  if (list.some(function (y) { return y.text.toLowerCase() === String(src.text).toLowerCase(); })) { tell('That is already on your list.'); render(); return; }
+  if (list.length >= 200) { tell('Your list is full: remove something first.'); return; }
+  var copy = copyOf(src);
+  delete copy.note;                 // a note is the other person's own: it is never copied
+  copy.both = [g.name];
+  list.push(copy); note = ''; P.setBucket(list, '');   // the same door as the form: cleaned, kept on the device, saved to the account
+  tell('Added to your list: ' + src.text + '.');
 }
 function ordered(list) {
   var F = {}; list.forEach(function (x) { F[x.id] = facts(x); });
@@ -173,27 +248,20 @@ function ordered(list) {
 function render() {
   var list = P.bucket(), rows = ordered(list), now = new Date().getMonth(), F = {}, cache = {};
   list.forEach(function (x) { F[x.id] = facts(x); if (F[x.id].best) cache[x.id] = F[x.id].best; });
-  try { localStorage.setItem('tc-best', JSON.stringify(cache)); } catch (e) { }   // the profile's "Next up" reads it
-  // "When to go": the entries not yet done, split by how soon their best month comes. Inside a group the chosen order stands.
-  var open = rows.filter(function (x) { return !x.done; }), done = rows.filter(function (x) { return x.done; });
-  var split = Lib.seasonSplit(open.map(function (x) { return { id: x.id, best: F[x.id].best || '' }; }), now), byId = {};
-  open.forEach(function (x) { byId[x.id] = x; });
-  var pick = function (part) { var ids = {}; part.forEach(function (e) { ids[e.id] = 1; }); return sort === 'soon' ? part.map(function (e) { return byId[e.id]; }) : open.filter(function (x) { return ids[x.id]; }); };
-  var names = Lib.comingMonths(now).map(function (m) { return MONTHS[m]; });
-  var group = function (key, title, sub, items) { return items.length ? '<section data-group="' + key + '"><h2 class="mlh">' + esc(title) + '</h2>' + (sub ? '<p class="mlsub">' + esc(sub) + '</p>' : '') + '<ul class="mllist">' + items.map(card).join('') + '</ul></section>' : ''; };
-  $('ml-list').innerHTML = rows.length
-    ? group('soon', 'Good in ' + names[0] + ', ' + names[1] + ' and ' + names[2], '', pick(split.soon))
-      + group('later', 'Later in the year', '', pick(split.later))
-      + group('unknown', 'Season not known', 'Add a country or your own best months to an entry and it moves up.', pick(split.unknown))
-      + group('done', 'Done', '', done)
-    : '<p class="empty">Your bucket list is empty. Press Add new destination, or tap a country on the map, and the app shows when to go, how safe it is and what it costs.</p>';
+  try { localStorage.setItem('tc-best', JSON.stringify(cache)); } catch (e) { }   // kept on the device; nothing reads it since the profile's "Next up" card went (4.0.1)
+  // One list, in the chosen order, the entries already done last. No groups.
+  var open = rows.filter(function (x) { return !x.done; }), done = rows.length - open.length;
+  $('ml-list').innerHTML = rows.length ? rows.map(card).join('')
+    : '<li class="empty">Your bucket list is empty. Press Add a destination, or tap a country on the map, and the app shows when to go, how safe it is and what it costs.</li>';
+  if (document.body.getAttribute('data-view') === 'map' && $('page-sub')) $('page-sub').textContent = rows.length ? open.length + (open.length === 1 ? ' place' : ' places') + ' to go' + (done ? ' \u00b7 ' + done + ' done' : '') : '';
   $('ml-sortwrap').hidden = list.length < 2;
   var farOpt = $('ml-sort').querySelector('option[value="far"]'); if (farOpt) farOpt.hidden = farOpt.disabled = !HOME;
   if (!HOME && sort === 'far') { sort = 'soon'; $('ml-sort').value = 'soon'; }
   $('ml-home').hidden = !!HOME || !list.length;
   $('ml-farnote').textContent = HOME ? 'Flight time is an estimate from ' + HOME.name + ', by straight-line distance.' : '';
   var timed = open.filter(function (x) { return F[x.id].best; });
-  $('ml-whenwrap').hidden = !timed.length;
+  $('ml-when').hidden = !timed.length;
+  $('ml-whennote').textContent = timed.length ? 'A filled square is a good month. Read down a column to see where you could go in that month.' : list.length ? 'No best months are known for these entries yet. Add a country or your own best months to an entry.' : 'Add a destination and its best months show here.';
   $('ml-when').innerHTML = '<div class="wrow whead"><span></span>' + MON.map(function (m, i) { return '<i' + (i === now ? ' class="now"' : '') + ' title="' + MONTHS[i] + '">' + m + '</i>'; }).join('') + '</div>'
     + timed.map(function (x) { var f = facts(x); return '<div class="wrow"><span>' + esc(x.text) + '</span>' + f.best.split('').map(function (c, i) { return '<i class="' + (c === '1' ? 'on' : '') + (i === now ? ' now' : '') + '" title="' + MONTHS[i] + (c === '1' ? ': a good month' : '') + '"></i>'; }).join('') + '</div>'; }).join('');
   $('ml-msg').textContent = note;
@@ -224,7 +292,8 @@ function addPlaces(text) {
 }
 function say(t) { note = t || ''; if ($('ml-msg')) $('ml-msg').textContent = note; }
 function openForm(on) { $('ml-form').hidden = !on; $('ml-new').hidden = !!on; }
-// A copy of an entry from a list someone shared, as a new entry of my own: the same places, months and note; not done.
+// A copy of an entry from a list someone shared, as a new entry of my own: the same places and months; not done.
+// (addShared takes the note out before it is kept.)
 function copyOf(x) {
   var o = { id: Math.random().toString(36).slice(2, 10), text: String(x.text || '').slice(0, 120), place: '', done: false };
   ['country', 'code', 'lat', 'lon', 'first', 'best', 'note'].forEach(function (k) { if (x[k] != null && x[k] !== '') o[k] = x[k]; });
@@ -309,23 +378,21 @@ function offer(name, at) {
   window.L.popup().setLatLng(at).setContent(box).openOn(map);
 }
 
-// ---------- the views of Next ----------
+// ---------- the tabs of the section ----------
 function drawTabs() {
-  var items = [{ id: 'when', label: 'When to go', href: '#map' }, { id: 'swipe', label: 'Swipe', href: '#swipe' }, { id: 'month', label: 'By month', href: '#month' }];
+  var items = [{ id: 'when', label: 'Bucket list', href: '#map' }];
   if (P.admin && P.admin()) items.push({ id: 'routes', label: 'Route planner', href: '#routes' });       // the admin's own tool
   else if (P.places && P.places()) items.push({ id: 'routes', label: 'Places', href: '#routes' });       // the admin's circle; the database says who
   var view = document.body.getAttribute('data-view');
-  if (window.TCNav) window.TCNav.subtabs(tabs, items, view === 'routes' ? 'routes' : VIEW);
+  if (window.TCNav) window.TCNav.subtabs(tabs, items, view === 'routes' ? 'routes' : 'when');
   var home = view === 'home';
-  if ($('next-tabwrap')) $('next-tabwrap').hidden = home;
+  tabs.hidden = home;
   if ($('next-foot')) $('next-foot').hidden = home;
 }
-function showTab(v) {
-  VIEW = v === 'month' || v === 'swipe' ? v : 'when';
-  pane.hidden = VIEW !== 'when'; month.hidden = VIEW !== 'month'; if (deck) deck.hidden = VIEW !== 'swipe';
-  if (VIEW === 'when') { render(); if (map) map.invalidateSize(); }
-  else if (VIEW === 'month') { if (tc && tc.map) tc.map.invalidateSize(); }
-  else if (window.TCSwipe) window.TCSwipe.show(deck);
+// The Bucket list is the only view this file draws; plan.js calls this whenever it opens (old addresses included).
+function showList() {
+  pane.hidden = false;
+  render(); if (map) map.invalidateSize();
   drawTabs();
 }
 // The home city: first from the profile's saved copy on this device, then from the account.
@@ -372,16 +439,7 @@ $('ml-file').onchange = function () {
 };
 $('ml-shared').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return;
-  if (b.hasAttribute('data-copy')) {
-    var from = (P.sharedBuckets ? P.sharedBuckets() : []).filter(function (s) { return s.id === b.getAttribute('data-from'); })[0];
-    var src = from && from.items.filter(function (y) { return y.id === b.getAttribute('data-copy'); })[0], list = P.bucket().slice();
-    if (!src) return;
-    if (list.some(function (y) { return y.text.toLowerCase() === String(src.text).toLowerCase(); })) { say('That is already on your list.'); return; }
-    if (list.length >= 200) { say('Your list is full: remove something first.'); return; }
-    list.push(copyOf(src)); note = 'Added to your list: ' + src.text + '.'; P.setBucket(list, note);
-    if ($('ml-msg').scrollIntoView) $('ml-msg').scrollIntoView({ block: 'center' });
-    return;
-  }
+  if (b.hasAttribute('data-copy')) { addShared(b.getAttribute('data-from'), b.getAttribute('data-copy')); return; }
   if (b.hasAttribute('data-leave')) { if (confirm('Remove this list from yours? The link opens it again.')) P.leave(b.getAttribute('data-leave')); return; }
   if (b.hasAttribute('data-share')) P.setPick(b.getAttribute('data-share'), b.getAttribute('data-item'), b.getAttribute('aria-pressed') === 'true' ? '' : b.getAttribute('data-v'));
 });
@@ -404,11 +462,9 @@ $('ml-list').addEventListener('click', function (e) {
   if (b.hasAttribute('data-rm')) { var id = b.getAttribute('data-rm'), x = P.bucket().filter(function (y) { return y.id === id; })[0]; if (!x || !confirm('Remove "' + x.text + '" from your bucket list?')) return; if (editing === id) resetForm(); note = 'Removed.'; P.setBucket(P.bucket().filter(function (y) { return y.id !== id; }), 'Removed.'); }
 });
 drawBest();
-// facts, whereOf and copyOf are for swipe.js: the same figures and the same copy as "Add to my list".
-window.TCMyList = { render: function () { if (!pane.hidden) render(); if (window.TCSwipe && deck && !deck.hidden) window.TCSwipe.show(deck); }, say: say, line: line, facts: facts, whereOf: whereOf, copyOf: copyOf,
-  shown: function (v) { showTab(v === 'swipe' || v === 'month' ? v : 'when'); } };
-window.addEventListener('tc-plan', function () { loadHome(); drawTabs(); if (VIEW === 'swipe' && window.TCSwipe && deck) window.TCSwipe.show(deck); });
-loadHome();
-showTab(location.hash.slice(1));
+window.TCMyList = { render: function () { if (!pane.hidden) render(); }, say: say, line: line, shown: showList };
+window.addEventListener('tc-plan', function () { loadHome(); loadFriends(); drawTabs(); });
+loadHome(); loadFriends();
+showList();
 if (P.redrawSharing) P.redrawSharing();   // lists shared with this person may have been drawn before this file loaded: add their figures
 })();

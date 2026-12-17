@@ -224,7 +224,7 @@ function draw(canvas, kind, data, opts) {
   // the globe
   var c = p.centre || landCentre(p.visited) || [20, 0], on = {};
   p.visited.forEach(function (k) { on[k] = 1; });
-  if (root.TCGlobe) root.TCGlobe.draw(ctx, { cx: b.globe.cx, cy: b.globe.cy, r: b.globe.r, lat0: c[0], lon0: c[1], visited: on, arcs: p.arcs, next: null, home: p.home, progress: 1,
+  if (root.TCGlobe) root.TCGlobe.draw(ctx, { cx: b.globe.cx, cy: b.globe.cy, r: b.globe.r, lat0: c[0], lon0: c[1], visited: on, arcs: p.arcs, home: p.home, progress: 1,
     colors: { sea: C.globe, line: C.line, land: C.globe, on: C.ink, arc: C.signal, dot: C.signal } });
   // the figures
   p.cells.forEach(function (cell, i) {

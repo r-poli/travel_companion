@@ -7,7 +7,7 @@
   function isDark(v) { return v === 'dark' || (v === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
   apply(read());
   window.TCTheme = { get: read, set: function (v) { if (!NAME[v]) return; try { localStorage.setItem(KEY, v); } catch (e) { } apply(v); }, isDark: function () { return isDark(read()); } };
-  // Keyboard focus stays inside an open window (the account window, and the sheets of Guides and Flights): Tab goes
+  // Keyboard focus stays inside an open window (the account window, and the sheets of Travel guides and the flight log): Tab goes
   // round its own buttons and fields, and never reaches the page behind it.
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Tab') return;
@@ -23,7 +23,7 @@
   });
   document.addEventListener('DOMContentLoaded', function () {
     apply(read());
-    // A page with no script of its own (the privacy note) asks for the Been / Next / Plan bar with <body data-nav="none">:
+    // A page with no script of its own (the privacy note) asks for the main bar (My profile, Bucket list, Travel guides) with <body data-nav="none">:
     // "none" = no section is the current one. nav.js must be on the page.
     var nav = document.body && document.body.getAttribute('data-nav');
     if (nav && window.TCNav) window.TCNav.render({ current: nav === 'none' ? '' : nav });

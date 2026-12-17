@@ -348,15 +348,6 @@ canvas.tc-globe:focus-visible{outline:2px solid var(--navy-ink);outline-offset:4
 
 /* The toast of Guides and the flight log (.status) sits above the bar on a phone. */
 @media (max-width:759px){body.has-tc-tabbar .status{bottom:calc(72px + 14px + env(safe-area-inset-bottom,0px))}}
-/* Inside a trip on a phone the foot of the screen belongs to the trip's own bar (.bbar of guide/styles.css):
-   the Been / Next / Plan bar gives way and the same three links show at the top instead (tc-topnav). */
-@media (max-width:720px){
-  body.has-bbar .tc-tabbar{display:none}
-  body.has-bbar .tc-topnav{display:flex;gap:2px;margin:6px 0 0}
-  body.has-bbar .tc-topnav a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border-bottom:3px solid transparent;color:var(--navy-muted);text-decoration:none;font:500 14px/1.2 var(--body)}
-  body.has-bbar .tc-topnav a .tc-ico{width:18px;height:18px}
-  body.has-bbar .tc-topnav a[aria-current="page"]{color:var(--navy-ink);border-bottom-color:var(--signal)}
-}
 
 /* tc-front: the front page for a visitor. One line that says what the site is, the tap-the-map start (tc-tapmap),
    one main action, then three short proofs and the privacy note.
@@ -402,7 +393,8 @@ canvas.tc-globe:focus-visible{outline:2px solid var(--navy-ink);outline-offset:4
 }
 @media (prefers-reduced-motion:reduce){.tc-front-main:hover{filter:none}}
 
-/* More pieces of tc-swipe, used by the bucket-list deck (swipe.js):
+/* More pieces of tc-swipe. They were written for the bucket-list deck, which was removed in 4.0.1; the swipe inside a
+   trip (guide/engine.js) uses the same card, note, sub-heading and foot:
    <article class="tc-swipe-card"> ... <p class="tc-swipe-who"><i class="tc-swipe-dot"></i>On Bea's bucket list</p></article>
    <p class="tc-swipe-note">One plain sentence when there is no card.</p>
    <h3 class="tc-swipe-sub">You and Bea both want</h3><ul class="tc-swipe-both"><li>Kyoto</li></ul>
@@ -432,7 +424,6 @@ canvas.tc-globe:focus-visible{outline:2px solid var(--navy-ink);outline-offset:4
 .tc-ioshint p{margin:0;flex:1 1 auto;min-width:0}
 .tc-ioshint-x{flex:none;min-width:44px;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--signal,#E0A233);color:var(--signal-ink,#3A2600);font:600 14px/1 var(--body);cursor:pointer}
 .tc-ioshint-x:focus-visible{outline:2px solid var(--navy-ink,#F2F5F9);outline-offset:2px}
-@media (max-width:720px){body.has-bbar .tc-ioshint{bottom:calc(64px + 10px + env(safe-area-inset-bottom,0px))}}
 
 /* More pieces of tc-swipe, used by the itinerary swipe inside a trip (guide/engine.js):
    <button class="btn sm">Swipe <span class="tc-swipe-n">3</span></button>            places not answered yet
@@ -464,3 +455,45 @@ canvas.tc-globe:focus-visible{outline:2px solid var(--navy-ink);outline-offset:4
 
 /* Profile: these two buttons were 38 px high; every target is at least 44 px. */
 #objEdit,#keepGoal{min-height:44px;height:auto;box-sizing:border-box}
+
+/* ======================= added in round 2 for My profile (the flight log, Countries, Milestones) ======================= */
+
+/* tc-seg: a second, smaller row of choices right under tc-subtabs (the flight log: Log, Stats). They are links; the open
+   one has aria-current="page". Each link is 44 px tall to tap; the pill drawn inside it is smaller. Works on a page and
+   inside tc-band (navy), with the same current state as tc-subtabs.
+   <nav class="tc-seg" aria-label="Flight log views"><a href="#log" aria-current="page"><span>Log</span></a><a href="#stats"><span>Stats</span></a></nav> */
+.tc-seg{display:flex;flex-wrap:wrap;gap:6px;margin:-8px 0 6px}
+.tc-seg a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.tc-seg a span{display:inline-flex;align-items:center;box-sizing:border-box;min-height:32px;padding:4px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);font:500 13px/1.2 var(--body)}
+.tc-seg a[aria-current="page"] span{background:var(--tc-accent);border-color:var(--tc-accent);color:var(--card)}
+.tc-band .tc-seg a span{background:transparent;border-color:var(--globe-line);color:var(--navy-muted)}
+.tc-band .tc-seg a:hover span{color:var(--navy-ink)}
+.tc-band .tc-seg a[aria-current="page"] span{background:var(--navy-ink);border-color:var(--navy-ink);color:var(--navy)}
+.tc-seg a:focus-visible,.tc-band .tc-seg a:focus-visible{outline:0}
+.tc-seg a:focus-visible span{outline:2px solid var(--fg);outline-offset:2px}
+.tc-band .tc-seg a:focus-visible span{outline-color:var(--navy-ink)}
+
+/* tc-facts: rows of a label and a figure inside a tc-card (the profile's Milestones, the flight log's Stats, Countries).
+   The label is on the left, the figure on the right in the mono face, as in tc-obj-top.
+   <section class="tc-card"><dl class="tc-facts">
+     <div><dt>Longest flight</dt><dd>LHR to NRT · 9,590 km</dd></div>
+     <div><dt>Distance<small>1.2 times around the Earth</small></dt><dd>48,000 km</dd></div>
+   </dl></section> */
+.tc-facts{margin:0}
+.tc-facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.tc-facts>div:first-child{border-top:0;padding-top:0}
+.tc-facts>div:last-child{padding-bottom:0}
+.tc-facts dt{min-width:0;font:400 15px/1.35 var(--body);color:var(--fg);overflow-wrap:anywhere}
+.tc-facts dt small{display:block;margin-top:2px;font:400 13px/1.35 var(--body);color:var(--muted)}
+.tc-facts dd{margin:0;flex:0 1 auto;max-width:64%;text-align:right;font:600 13px/1.35 var(--mono);color:var(--fg);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+/* tc-subtabs-4: set by TCNav.profileTabs() on the four tabs of My profile, so that they stay on one row on a phone.
+   <nav class="tabs tc-subtabs tc-subtabs-4" aria-label="In My profile"> ...four <a class="tab">... </nav> */
+@media (max-width:480px){
+  .tabs.tc-subtabs.tc-subtabs-4{flex-wrap:nowrap;gap:5px}
+  .tc-subtabs-4 .tab{flex:1 1 auto;min-width:0;padding-inline:8px;white-space:nowrap}
+}
+.tc-facts dd{flex:none}   /* a short figure stays on one line; the label wraps instead */
+/* 4.0.1: the Account and Sign out buttons at the foot are the same size on every page
+   (the profile and the flight log already set this in their own style blocks). */
+.acct .btn,.acct .btn.sm{min-height:44px;padding-inline:14px}

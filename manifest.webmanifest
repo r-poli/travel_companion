@@ -1,7 +1,7 @@
 {
   "name": "Travel Companion",
   "short_name": "Companion",
-  "description": "Where to go and when, trip planning from London, trip guides and a flight log.",
+  "description": "Track where you have been, decide where to go next, and plan it.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

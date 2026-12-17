@@ -1,4 +1,4 @@
-/* Service worker for the whole site: the front page and Next (root), the profile (profile/), trip guides (guide/), flight log (flights/).
+/* Service worker for the whole site: the front page and the bucket list (root), the profile (profile/), trip guides (guide/), flight log (flights/).
    - Site files: network first (so updates show up at once), saved copy when offline.
    - Fonts and libraries are part of the site (vendor/). The main font files are saved at install, the others when first used.
    - Map tiles: saved as you view them, up to a limit.
@@ -10,7 +10,7 @@ const SHELL = 'shell-' + V, LIBS = 'libs-' + V, TILES = 'tiles-1', FILES = 'trip
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'version.js', 'theme.js', 'lib.js', 'account.js', 'privacy.html', 'map.js', 'plan.js', 'world.js', 'mylist.js', 'data/world.js', 'data/destinations.js',
   'guide/', 'guide/index.html', 'guide/engine.js', 'guide/styles.css', 'config.js', 'vendor/supabase.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/sortable.min.js',
   'flights/', 'flights/index.html', 'flights/flights.js', 'flights/countries.js', 'flights/airports.js',
-  'profile/', 'profile/index.html', 'profile/profile.js', 'nav.js', 'tapmap.js', 'visitor.js', 'swipe.js', 'share.js', 'share.css', 'friends.js',
+  'profile/', 'profile/index.html', 'profile/profile.js', 'nav.js', 'tapmap.js', 'visitor.js', 'share.js', 'share.css', 'friends.js',
   'vendor/fonts/fonts.css', 'tc.css', 'globe.js', 'vendor/fonts/BarlowCondensed-Medium.woff2', 'vendor/fonts/BarlowCondensed-SemiBold.woff2', 'vendor/fonts/IBMPlexSans-Regular-Latin1.woff2', 'vendor/fonts/IBMPlexSans-Medium-Latin1.woff2', 'vendor/fonts/IBMPlexSans-SemiBold-Latin1.woff2', 'vendor/fonts/IBMPlexMono-Regular-Latin1.woff2', 'vendor/fonts/IBMPlexMono-Medium-Latin1.woff2', 'vendor/fonts/IBMPlexMono-SemiBold-Latin1.woff2'];
 
 self.addEventListener('install', e => {
