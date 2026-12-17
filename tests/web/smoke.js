@@ -65,7 +65,10 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
       const b = (await mine()).bucket[0]; assert.strictEqual(b.text, 'See the northern lights'); assert.strictEqual(b.country, 'Norway');
       assert.match(await page.textContent('#ml-list'), /Best months/); assert.ok(await page.locator('#ml-when .wrow').count() >= 2);
       assert.ok(!/Flight from/.test(await page.textContent('#ml-list')), 'a flight time is shown to a person with no home city'); assert.ok(await page.locator('#ml-home a').isVisible());
-      await page.click('#next-tabs a[data-tab="month"]'); assert.ok(await page.locator('#map').isVisible()); await page.click('#next-tabs a[data-tab="routes"]');
+      await page.click('#next-tabs a[data-tab="month"]'); await page.waitForTimeout(600);
+      const monthView = await page.evaluate(() => { const m = document.getElementById('map'), r = m ? m.getBoundingClientRect() : null, hid = []; for (let e = m; e && e !== document.body; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === 'none') hid.push(e.id || e.className || e.tagName); return { hash: location.hash, w: r ? Math.round(r.width) : -1, h: r ? Math.round(r.height) : -1, hiddenBy: hid }; });
+      assert.ok(monthView.w > 0 && monthView.h > 0 && !monthView.hiddenBy.length, 'By month does not show the month map (smoke 4.0.1): ' + JSON.stringify(monthView));   // the view changes on the address change, a moment after the click
+      await page.click('#next-tabs a[data-tab="routes"]'); await page.waitForSelector('#view-routes', { state: 'visible' });
     });
     let wishLink, bucketLink;
     await step('Sharing: links to the wishlist and the bucket list', async () => {
