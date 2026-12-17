@@ -7,8 +7,8 @@
 <script src="../version.js"></script>
 <script src="../theme.js"></script>
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#EDF1F5">
-<title>Trip guides</title>
+<meta name="theme-color" content="#0E1B2E">
+<title>Travel guides</title>
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
@@ -17,15 +17,13 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="../tc.css">
 </head>
-<body>
+<body class="gd">
 <div class="wrap" id="app" hidden>
-  <header class="mast">
-    <h1><a href="../#home"><img class="logo" src="../logo.png" alt="">Travel Companion</a></h1>
-    <p class="lede">Track where you&rsquo;ve been, decide where to go next, and plan it.</p>
+  <header class="tc-band" id="band">
+    <div class="crumb" id="crumb"></div>
   </header>
-  <div class="crumb" id="crumb"></div>
-  <div class="tabs" id="tabs" role="tablist"></div>
-  <div id="view"></div>
+  <div class="tabs gd-tabs" id="tabs" role="tablist" aria-label="Parts of this trip"></div>
+  <main id="view"></main>
   <div class="acct" id="acct"></div>
   <p class="ver">Version</p>
 </div>
@@ -40,7 +38,6 @@
 <div class="sheet" id="modal" role="dialog" aria-modal="true" hidden>
   <div class="panel tall" id="modalBody"></div>
 </div>
-<nav class="bbar" id="bbar" aria-label="Trip sections" hidden></nav>
 <div class="status" id="status" role="status"></div>
 
 <script src="../config.js"></script>

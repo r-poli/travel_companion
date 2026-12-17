@@ -1,6 +1,10 @@
-/* Travel Companion: Flights, a private flight log. One row per flight in the Supabase table "flights", and each person reads and writes
-   only their own flights. The map and the statistics are computed in the browser and redraw after every change.
-   Everything typed by the user is escaped before it is shown. */
+/* Travel Companion: the flight log and Countries, two tabs of My profile on one page. One row per flight in the Supabase
+   table "flights" and one row per ticked country in "visited_countries"; each person reads and writes only their own.
+   Address: flights/ or flights/#log is the Log, #stats the statistics, #countries the Countries tab. Any other # (the old
+            Map, Milestones and "To complete" views were removed) opens the Log.
+   Look:    the profile page is the reference: the navy band, the same tabs (TCNav.profileTabs), tc-card / tc-h, one accent.
+   The statistics are computed in the browser and redraw after every change. Nothing a person saved is deleted by this page
+   unless they press Delete on a flight or untick a country. Everything typed by the user is escaped before it is shown. */
 (function () {
 'use strict';
 const CFG = window.TRIP_CONFIG || {};
@@ -8,9 +12,22 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const status = $('status'); let st;
 function toast(m) { status.textContent = m; status.classList.add('on'); clearTimeout(st); st = setTimeout(() => status.classList.remove('on'), 2600); }
-function modal(html, onMount) { $('modalBody').innerHTML = html; $('modal').hidden = false; if (onMount) onMount(); }
-function closeModal() { $('modal').hidden = true; $('modalBody').innerHTML = ''; }
+// The windows (one at a time): the keyboard goes in, stays in (theme.js), Escape closes, and it returns to the button that opened it.
+let opener = null, pending = null;
+const where = o => !o ? null : (o.id && $(o.id)) || (o.edit && [...document.querySelectorAll('[data-edit]')].find(b => b.dataset.edit === o.edit)) || null;
+function modal(html, onMount) {
+  const a = document.activeElement; opener = a ? { id: a.id || '', edit: a.dataset ? a.dataset.edit || '' : '' } : null;
+  $('modalBody').innerHTML = html; $('modal').hidden = false; if (onMount) onMount();
+  const f = $('modalBody').querySelector('[data-first]') || $('modalBody').querySelector('input, select, button'); if (f) try { f.focus(); } catch (e) { }
+}
+function closeModal() {
+  if ($('modal').hidden) return;
+  $('modal').hidden = true; $('modalBody').innerHTML = '';
+  pending = opener; opener = null; setTimeout(() => { pending = null; }, 0);   // a redraw right after closing puts the keyboard back too
+  const b = where(pending); if (b) try { b.focus(); } catch (e) { }
+}
 $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden && !document.querySelector('.acc-veil:not([hidden])')) { e.preventDefault(); closeModal(); } });
 
 // ---------- reference data ----------
 const TYPES = ['Airbus A220', 'Airbus A318', 'Airbus A319', 'Airbus A320', 'Airbus A321', 'Airbus A330', 'Airbus A340', 'Airbus A350', 'Airbus A380', 'ATR 42', 'ATR 72', 'Boeing 707', 'Boeing 717', 'Boeing 727', 'Boeing 737', 'Boeing 747', 'Boeing 757', 'Boeing 767', 'Boeing 777', 'Boeing 787 Dreamliner', 'Bombardier CRJ200', 'Bombardier CRJ700', 'Bombardier CRJ900', 'Bombardier Dash 8 Q400', 'Comac C919', 'Embraer E170', 'Embraer E175', 'Embraer E190', 'Embraer E195', 'McDonnell Douglas MD-80', 'McDonnell Douglas MD-90'];
@@ -36,21 +53,6 @@ function searchAirports(q) {
   return out;
 }
 const hav = (a, b) => { const R = 6371, p = Math.PI / 180, x = Math.sin((b[0] - a[0]) * p / 2) ** 2 + Math.cos(a[0] * p) * Math.cos(b[0] * p) * Math.sin((b[1] - a[1]) * p / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
-// Points along the shortest path between two places, split where it crosses the date line.
-function arc(a, b) {
-  const p = Math.PI / 180, la1 = a[0] * p, lo1 = a[1] * p, la2 = b[0] * p, lo2 = b[1] * p;
-  const d = 2 * Math.asin(Math.sqrt(Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2));
-  if (!d) return [[a, b]];
-  const n = Math.max(2, Math.round(d * 20)), segs = [[]]; let prev = null;
-  for (let i = 0; i <= n; i++) {
-    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
-    const x = A * Math.cos(la1) * Math.cos(lo1) + B * Math.cos(la2) * Math.cos(lo2), y = A * Math.cos(la1) * Math.sin(lo1) + B * Math.cos(la2) * Math.sin(lo2), z = A * Math.sin(la1) + B * Math.sin(la2);
-    const pt = [Math.atan2(z, Math.sqrt(x * x + y * y)) / p, Math.atan2(y, x) / p];
-    if (prev && Math.abs(pt[1] - prev[1]) > 180) segs.push([]);
-    segs[segs.length - 1].push(pt); prev = pt;
-  }
-  return segs.filter(s => s.length > 1);
-}
 const fmtN = n => Math.round(n).toLocaleString('en-GB');
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? +m[3] + ' ' + MON[+m[2] - 1] + ' ' + m[1] : ''; };
@@ -58,24 +60,47 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + Strin
 const routeKey = f => [f.from_code, f.to_code].sort().join(' – ');
 
 // ---------- sign-in ----------
-let sb = null, uid = null, email = '', flights = [], loaded = false, view = 'log', query = '', lmap = null;
+let sb = null, uid = null, email = '', me = null, flights = [], loaded = false, query = '', lmap = null;
+// Which view the address asks for. Anything that is not #countries or #stats is the Log: also the old #map, #milestones, #complete.
+const viewOf = () => { const h = String(location.hash || '').replace(/^#/, '').toLowerCase(); return h === 'countries' ? 'countries' : h === 'stats' ? 'stats' : 'log'; };
+let view = viewOf();
+window.addEventListener('hashchange', () => { if (viewOf() === view) return; render(); window.scrollTo(0, 0); });
 let visited = new Set(), visitedOk = true, cq = '';   // countries you have been to: your own list, never filled in from flights
 const okCfg = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(CFG.supabaseUrl || '') && !!CFG.supabaseKey && !/^sb_secret_/.test(CFG.supabaseKey);
 if (okCfg && window.supabase && window.supabase.createClient) {
   try { sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey); if (window.TCAccount) window.TCAccount.init(sb); sb.auth.onAuthStateChange((ev, s) => { setTimeout(() => onAuth(s), 0); }); } catch (e) { sb = null; }
 }
-if (!sb) { $('view').innerHTML = '<div class="warnbox">The flight log needs the database connection in config.js.</div>'; }
+if (!sb) { if (window.TCNav) window.TCNav.render({ current: 'been', signed: false }); $('view').innerHTML = '<div class="warnbox">The flight log needs the database connection in config.js.</div>'; }
 function onAuth(s) {
   const id = s && s.user ? s.user.id : null; if (id === uid && loaded) return;
-  uid = id; email = id ? (s.user.email || '') : ''; loaded = false; flights = [];
+  uid = id; email = id ? (s.user.email || '') : ''; me = null; loaded = false; flights = []; closeModal();
   if (uid) load(); else render();
 }
 function openAuth() { if (window.TCAccount) window.TCAccount.open('signin'); }
+// The navy band, as on the profile: the tabs of My profile, then Log / Stats (on the flight log only), then the page's name.
+// Built once and then kept up to date; a tab that had the keyboard has it again after a redraw.
+const initials = name => { const w = String(name || '').trim().split(/\s+/).filter(Boolean); return ((w[0] || '?').charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : (w[0] || '').charAt(1))).toUpperCase(); };
+function band() {
+  const host = $('bandHost'), Nav = window.TCNav;
+  if (!uid || !loaded || !me) { host.innerHTML = ''; return; }
+  const act = document.activeElement, had = act && host.contains(act) ? [act.getAttribute('data-tab'), act.getAttribute('data-v')] : null;
+  if (!$('flband')) host.innerHTML = '<header class="tc-band" id="flband"><nav id="beenTabs"></nav><nav class="tc-seg" id="tabs" aria-label="Flight log views"></nav>'
+    + '<div class="tc-band-head"><span class="tc-avatar" id="avatar"></span><div><h1 class="tc-band-name" id="pageTitle"></h1><p class="tc-band-sub" id="sub"></p></div></div></header>';
+  const cc = view === 'countries', col = /^#[0-9a-fA-F]{6}$/.test(me.color || '') ? me.color : '';
+  if (Nav) Nav.profileTabs($('beenTabs'), cc ? 'countries' : 'flights', 'flights');
+  $('tabs').hidden = cc;
+  $('tabs').innerHTML = cc ? '' : [['log', 'Log'], ['stats', 'Stats']].map(([v, l]) => `<a href="#${v}" data-v="${v}"${view === v ? ' aria-current="page"' : ''}><span>${l}</span></a>`).join('');
+  $('avatar').textContent = initials(me.name); if (col) { $('avatar').style.background = col; $('avatar').style.color = '#fff'; }
+  $('pageTitle').textContent = cc ? 'Countries' : 'Flight log';
+  $('sub').textContent = cc ? visited.size + (visited.size === 1 ? ' country visited' : ' countries visited') : flights.length + (flights.length === 1 ? ' flight' : ' flights');
+  document.title = cc ? 'Countries' : 'Flight log';
+  if (had) { const again = had[0] ? host.querySelector('[data-tab="' + had[0] + '"]') : had[1] ? host.querySelector('[data-v="' + had[1] + '"]') : null; if (again) try { again.focus(); } catch (e) { } }
+}
 function renderAcct() {
-  // 4.0: the Been / Next / Plan bar, and the tabs inside Been (the profile, this flight log). Drawn again whenever the sign-in changes.
-  if (window.TCNav) { window.TCNav.render({ current: 'been', signed: uid ? true : undefined }); $('beenTabs').hidden = !uid; if (uid) window.TCNav.subtabs($('beenTabs'), [{ id: 'profile', label: 'Profile', href: '../profile/' }, { id: 'flights', label: 'Flight log', href: './' }], 'flights'); }
-  $('acct').innerHTML = !sb ? '' : uid ? `<span>● Signed in · ${esc(email)}</span><span class="linkrow"><button class="btn sm" id="acctMe">Account</button><button class="btn sm" id="acctOut">Sign out</button></span>` : '<span>Your flight log is kept under your account.</span><button class="btn sm" id="acctIn">Sign in</button>';
-  if ($('acctIn')) $('acctIn').onclick = openAuth;
+  // The band first: the main bar's links for wide screens go into it. Drawn again whenever the sign-in or the view changes.
+  band();
+  if (window.TCNav) window.TCNav.render({ current: 'been', signed: uid ? true : undefined });
+  $('acct').innerHTML = !sb || !uid ? '' : `<span>● Signed in · ${esc(email)}</span><span class="linkrow"><button type="button" class="btn" id="acctMe">Account</button><button type="button" class="btn" id="acctOut">Sign out</button></span>`;
   if ($('acctMe')) $('acctMe').onclick = () => window.TCAccount && window.TCAccount.open('account');
   if ($('acctOut')) $('acctOut').onclick = () => { if (window.TCAccount) window.TCAccount.signOut(); else sb.auth.signOut(); };
 }
@@ -84,11 +109,11 @@ function renderAcct() {
 async function load() {
   try {
     const a = await sb.rpc('my_account');   // every person has a flight log of their own; this also makes sure the account exists
-    if (a.error) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = `<div class="warnbox">${/PGRST202|42883/.test(a.error.code || '') ? 'The database needs the 3.0 update: run db/3.0-accounts.sql in Supabase.' : 'Could not reach the database. The flight log needs a connection.'}</div>`; renderAcct(); return; }
-    if (!a.data || !a.data.user_id) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = '<div class="warnbox">This account could not be loaded. Sign out and in again.</div>'; renderAcct(); return; }
+    if (a.error) { $('view').innerHTML = `<div class="warnbox">${/PGRST202|42883/.test(a.error.code || '') ? 'The database needs the 3.0 update: run db/3.0-accounts.sql in Supabase.' : 'Could not reach the database. The flight log needs a connection.'}</div>`; renderAcct(); return; }
+    if (!a.data || !a.data.user_id) { $('view').innerHTML = '<div class="warnbox">This account could not be loaded. Sign out and in again.</div>'; renderAcct(); return; }
     const { data, error } = await sb.from('flights').select('*').order('date', { ascending: false }).order('created_at', { ascending: false });
     if (error) { $('view').innerHTML = `<div class="warnbox">${/42P01|PGRST205/.test(error.code || '') ? 'The database is not up to date: see "Updating" in WEBAPP.md.' : 'Could not load the flights (' + esc(error.code || 'error') + ').'}</div>`; renderAcct(); return; }
-    flights = data || [];
+    flights = data || []; me = { name: a.data.name, color: a.data.color };
     const vc = await sb.from('visited_countries').select('code');
     visitedOk = !vc.error; visited = new Set((vc.data || []).map(r => r.code).filter(c => countries().by[c]));
     try { const ud = await sb.from('user_data').select('bucket'); goal = goalCodes(!ud.error && ud.data && ud.data[0] ? ud.data[0].bucket : null); } catch (e) { goal = new Set(); }   // your own row only: the database decides that
@@ -103,44 +128,47 @@ function clean(v) {   // what is sent to the database
 }
 
 // ---------- screens ----------
-function tabList() { const n = flights.filter(f => f.date === UNKNOWN || !f.aircraft || f.aircraft_guess).length; return [['log', 'Log'], ['map', 'Map'], ['countries', 'Countries'], ['stats', 'Stats'], ['miles', 'Milestones'], ['todo', `To complete <span class="cnt">${n}</span>`]]; }
 function render() {
   if (lmap) { try { lmap.remove(); } catch (e) { } lmap = null; }
+  view = viewOf();
   renderAcct();
   if (!sb) return;
-  if (!uid) { $('tabs').innerHTML = ''; $('sub').textContent = ''; $('view').innerHTML = '<div class="info"><h3>Private section</h3><p>Sign in, or create an account, to keep a flight log of your own.</p><p><button class="btn primary" id="needLogin">Sign in or create an account</button></p></div>'; $('needLogin').onclick = openAuth; return; }
-  if (!loaded) { $('view').innerHTML = '<div class="empty">Loading…</div>'; return; }
-  $('sub').textContent = flights.length + (flights.length === 1 ? ' flight' : ' flights');
-  $('tabs').innerHTML = tabList().map(([v, l]) => `<button class="tab" role="tab" aria-selected="${view === v}" data-v="${v}">${l}</button>`).join('');
-  $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; render(); window.scrollTo({ top: 0 }); });
-  $('view').innerHTML = view === 'map' ? renderMap() : view === 'countries' ? renderCountries() : view === 'stats' ? renderStats() : view === 'miles' ? renderMiles() : view === 'todo' ? renderTodo() : renderLog();
-  bind(); if (view === 'map') mountMap(); if (view === 'countries') mountCountries();
+  if (!uid) {
+    $('view').innerHTML = '<section class="tc-card fl-signin"><h1>Flight log</h1><p>Keep a log of your flights and tick the countries you have been to. It is kept under your account and is yours alone.</p>'
+      + '<p><button type="button" class="btn primary" id="needLogin">Sign in or create an account</button></p><p><a href="../">Back to the front page</a></p></section>';
+    $('needLogin').onclick = openAuth; return;
+  }
+  if (!loaded) { $('view').innerHTML = '<p class="empty">Loading…</p>'; return; }
+  $('view').innerHTML = view === 'countries' ? renderCountries() : view === 'stats' ? renderStats() : renderLog();
+  bind(); if (view === 'countries') mountCountries();
+  if (pending && $('modal').hidden) { const b = where(pending); if (b) try { b.focus(); } catch (e) { } }
 }
-const rowHtml = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f.date || ''), known = m && f.date !== UNKNOWN;
+// A flight saved without a date, or whose aircraft is a guess, says so on its row; Edit fixes either. (The "To complete"
+// view that listed these flights was removed. A flight with no aircraft at all is not marked: "Not known" is an answer.)
+const lacks = f => f.date === UNKNOWN;
+const plane = () => window.TCNav ? window.TCNav.icon('plane').outerHTML : '';
+const rowHtml = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f.date || ''), known = m && !lacks(f);
   const chips = [`<span class="air">${esc(f.airline || 'Airline not set')}</span>`, `<span>${fmtN(f.distance_km)} km</span>`];
   if (f.aircraft) chips.push(`<span>${esc(f.aircraft)}${f.aircraft_guess ? ' <i class="tag guess">guess</i>' : ''}</span>`);
   if (f.cabin && f.cabin !== 'economy') chips.push(`<span>${esc(CABINS[f.cabin] || '')}</span>`);
-  return `<div class="frow" data-id="${esc(f.id)}"><div class="fdate">${known ? `<b>${+m[3]}</b><span>${MON[+m[2] - 1]} ${m[1]}</span>` : '<b>?</b><span>No date</span>'}</div>
-  <div class="fmain"><h3 class="froute"><span class="code">${esc(f.from_code)}</span><span class="fline"><i aria-hidden="true">✈</i><span class="vh"> to </span></span><span class="code">${esc(f.to_code)}</span></h3>
-  <div class="fnames">${esc(f.from_name)} → ${esc(f.to_name)}</div><div class="fchips">${chips.join('')}</div>${f.notes ? `<div class="fnote">${esc(f.notes)}</div>` : ''}</div>
-  <button class="linkbtn" data-edit="${esc(f.id)}" aria-label="Edit this flight">Edit ✎</button></div>`; };
-// the Log list: one heading per year, newest first; flights with no date come last
+  if (lacks(f)) chips.push('<span class="miss">Date missing</span>');
+  return `<article class="frow" data-id="${esc(f.id)}"${lacks(f) || f.aircraft_guess ? ' data-miss="1"' : ''}><div class="fdate">${known ? `<b>${+m[3]}</b><span>${MON[+m[2] - 1]} ${m[1]}</span>` : '<b>?</b><span>No date</span>'}</div>
+  <div class="fmain"><h3 class="froute"><span class="code">${esc(f.from_code)}</span><span class="fline">${plane()}<span class="vh"> to </span></span><span class="code">${esc(f.to_code)}</span></h3>
+  <div class="fnames">${esc(f.from_name)} to ${esc(f.to_name)}</div><div class="fchips">${chips.join('')}</div>${f.notes ? `<div class="fnote">${esc(f.notes)}</div>` : ''}</div>
+  <button type="button" class="tc-textbtn" data-edit="${esc(f.id)}" aria-label="Edit the flight ${esc(f.from_code)} to ${esc(f.to_code)}">Edit</button></article>`; };
+// the Log list: one heading per year, newest first; flights with no date are under "Date not known"
 function listHtml(list) {
-  let out = '', cur = null;
-  list.slice(0, 400).forEach(f => { const y = f.date === UNKNOWN ? '' : String(f.date || '').slice(0, 4);
-    if (y !== cur) { cur = y; const g = list.filter(x => (x.date === UNKNOWN ? '' : String(x.date || '').slice(0, 4)) === y);
-      out += `<h2 class="fyear">${y ? esc(y) : 'Date not known'}<span>${g.length} ${g.length === 1 ? 'flight' : 'flights'} · ${fmtN(g.reduce((a, x) => a + x.distance_km, 0))} km</span></h2>`; }
-    out += rowHtml(f); });
-  return out;
+  const yearOf = f => f.date === UNKNOWN ? '' : String(f.date || '').slice(0, 4), groups = [];
+  list.slice(0, 400).forEach(f => { const y = yearOf(f), g = groups[groups.length - 1]; if (g && g.y === y) g.rows.push(f); else groups.push({ y, rows: [f] }); });
+  return groups.map(g => { const all = list.filter(x => yearOf(x) === g.y);
+    return `<h2 class="tc-h">${g.y ? esc(g.y) : 'Date not known'}<small>${all.length} ${all.length === 1 ? 'flight' : 'flights'} · ${fmtN(all.reduce((a, x) => a + x.distance_km, 0))} km</small></h2><div class="fl-year">${g.rows.map(rowHtml).join('')}</div>`; }).join('');
 }
-function heroHtml() { const s = stats();
-  return `<div class="fhero"><div><b>${fmtN(s.n)}</b><span>${s.n === 1 ? 'flight' : 'flights'}</span></div><div><b>${fmtN(s.km)}</b><span>km flown</span></div><div><b>${s.airports.length}</b><span>airports</span></div><div><b>${s.airlines.length}</b><span>airlines</span></div></div>`; }
 function matches(f) { const q = query.trim().toLowerCase(); return !q || [f.from_code, f.to_code, f.from_name, f.to_name, f.airline, f.aircraft, f.notes].some(x => String(x || '').toLowerCase().includes(q)); }
 function renderLog() {
   const list = sorted().filter(matches);
-  return `${flights.length ? heroHtml() : ''}<p class="linkrow"><button class="btn primary" id="addFlight">+ Add a flight</button>${flights.length ? '<button class="btn" id="backup">Download a backup</button>' : '<button class="btn" id="importBtn">Import earlier flights from a file</button>'}</p><input type="file" id="importFile" accept=".json,application/json" hidden>
-    ${flights.length ? `<label class="fld">Search by airport, airline or aircraft<input id="q" type="search" value="${esc(query)}" placeholder="LHR, Ryanair, 737…"></label><p class="hint" id="qCount">${list.length} of ${flights.length} flights</p>` : '<div class="empty fempty"><i aria-hidden="true">✈</i>No flights yet. Add your first one, or import the file prepared from your spreadsheet.</div>'}
-    <div class="list" id="flist">${listHtml(list)}</div>`;
+  return `<div class="fl-acts"><button type="button" class="btn primary" id="addFlight">Add a flight</button>${flights.length ? '<button type="button" class="btn" id="backup">Download a backup</button>' : '<button type="button" class="btn" id="importBtn">Import flights from a file</button>'}</div><input type="file" id="importFile" accept=".json,application/json" hidden>
+    ${flights.length ? `<label class="fld">Search by airport, airline or aircraft<input id="q" type="search" value="${esc(query)}" placeholder="LHR, Example Air, 737"></label><p class="fl-line" id="qCount" role="status">${list.length} of ${flights.length} flights</p>` : '<section class="tc-card" id="noFlights"><p class="fl-line">No flights yet. Add your first one, or import a flight log file.</p></section>'}
+    <div id="flist">${listHtml(list)}</div>`;
 }
 function stats() {
   const cnt = k => { const c = {}; flights.forEach(f => { const v = k(f); (Array.isArray(v) ? v : [v]).forEach(x => { if (x) c[x] = (c[x] || 0) + 1; }); }); return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
@@ -148,68 +176,25 @@ function stats() {
   return { n: flights.length, km, hours: flights.reduce((a, f) => a + hoursOf(f), 0), co2: flights.reduce((a, f) => a + co2Of(f), 0), longest: byKm[0], shortest: byKm[byKm.length - 1],
     airports: cnt(f => [f.from_code, f.to_code]), airlines: cnt(f => f.airline), routes: cnt(routeKey), aircraft: cnt(f => f.aircraft) };
 }
-const rank = (title, rows, n) => `<div class="info"><h3>${title}</h3><div class="rank">${rows.slice(0, n || 5).map(([k, v]) => `<span>${esc(k)}</span><span>${v}×</span>`).join('') || '<span>Nothing yet</span><span></span>'}</div></div>`;
+// A card of rows, a label on the left and a figure on the right (tc-facts in tc.css). rows: [label, figure, small line under the label]
+const facts = rows => `<dl class="tc-facts">${rows.map(([k, v, s]) => `<div><dt>${esc(k)}${s ? `<small>${esc(s)}</small>` : ''}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+const card = (title, id, rows) => `<h2 class="tc-h">${title}</h2><section class="tc-card" id="${id}">${rows.length ? facts(rows) : '<p class="fl-line">Nothing yet.</p>'}</section>`;
 function renderStats() {
-  if (!flights.length) return '<div class="empty">Statistics appear once the log has flights.</div>';
-  const s = stats(), A = airports(), nm = c => (A[c] ? (A[c].city || A[c].name) + ' ' : '') + '(' + c + ')', fl = f => `${f.from_code} → ${f.to_code}, ${fmtN(f.distance_km)} km`;
-  const biz = flights.filter(f => f.cabin && f.cabin !== 'economy').length;
-  return `<p class="linkrow"><button class="btn primary" id="shareCard">Share card</button></p><div class="kpis">
-      <div class="kpi"><b>${fmtN(s.n)}</b><span>flights</span></div>
-      <div class="kpi"><b>${fmtN(s.km)} km</b><span>flown · ${(s.km / 40075).toFixed(1)} times around the Earth · ${Math.round(s.km / 3844)}% of the way to the Moon</span></div>
-      <div class="kpi"><b>${fmtN(s.hours)} h</b><span>in the air, about ${(s.hours / 24).toFixed(1)} days (estimated from distance)</span></div>
-      <div class="kpi"><b>${(s.co2 / 1000).toFixed(1)} t</b><span>CO₂e, your share as a passenger (estimate)</span></div>
-      <div class="kpi"><b>${s.airports.length}</b><span>airports</span></div>
-      <div class="kpi"><b>${s.airlines.length}</b><span>airlines</span></div>
-    </div>
-    <div class="info"><h3>Records</h3><div class="rank"><span>Longest flight</span><span>${esc(fl(s.longest))}</span><span>Shortest flight</span><span>${esc(fl(s.shortest))}</span><span>Most-flown route</span><span>${esc(s.routes[0][0])}, ${s.routes[0][1]}×</span><span>Most-used aircraft</span><span>${s.aircraft.length ? esc(s.aircraft[0][0]) + ', ' + s.aircraft[0][1] + '×' : '—'}</span><span>Average flight</span><span>${fmtN(s.km / s.n)} km</span></div></div>
-    ${rank('Top airports (departures and arrivals)', s.airports.map(([c, v]) => [nm(c), v]))}${rank('Top routes (both directions)', s.routes)}${rank('Top airlines', s.airlines)}${rank('Aircraft', s.aircraft, 8)}
-    <p class="asof">How the estimates are made. Distance is the shortest path between the two airports. Time in the air assumes about 800 km/h plus half an hour per flight. CO₂e uses UK government (DESNZ) 2025 factors per passenger-kilometre, including the extra warming effect of flying at altitude: economy 0.126 kg under 3,700 km and 0.117 kg above; business 0.189 kg and 0.339 kg. ${biz} of your flights are counted in a premium cabin. The factors were taken from a third-party copy of the official table, so treat the total as a rough guide.</p>`;
-}
-function renderMiles() {
-  if (!flights.length) return '<div class="empty">Milestones appear once the log has flights.</div>';
-  const s = stats(), A = airports(), ends = flights.flatMap(f => [[f.from_code, f.from_lat, f.from_lon], [f.to_code, f.to_lat, f.to_lon]]);
-  const ext = (i, hi) => ends.reduce((b, e) => (hi ? e[i] > b[i] : e[i] < b[i]) ? e : b), nm = e => (A[e[0]] ? (A[e[0]].city || A[e[0]].name) + ' ' : '') + '(' + e[0] + ')';
-  const atl = flights.filter(f => (f.from_lon < -30) !== (f.to_lon < -30) && Math.abs(f.from_lon - f.to_lon) < 180 && Math.min(f.from_lon, f.to_lon) > -130).length;
-  const eq = flights.filter(f => (f.from_lat < 0) !== (f.to_lat < 0)).length, long = flights.filter(f => f.distance_km >= 3700).length;
-  const days = {}; flights.forEach(f => { if (f.date !== UNKNOWN) { (days[f.date] = days[f.date] || { n: 0, km: 0 }); days[f.date].n++; days[f.date].km += f.distance_km; } });
-  const busiest = Object.entries(days).sort((a, b) => b[1].km - a[1].km)[0];
-  const goal = (label, val, steps, unit) => { const next = steps.find(x => x > val), done = steps.filter(x => x <= val).pop(); return `<div class="mile"><i>${next ? '◔' : '●'}</i><div><b>${label}</b>: ${done ? 'passed ' + fmtN(done) + unit : 'not yet at ' + fmtN(steps[0]) + unit}${next ? ` · next ${fmtN(next)}${unit}, ${fmtN(next - val)}${unit} to go<div class="bar"><i style="width:${Math.min(100, Math.round(val / next * 100))}%"></i></div>` : ''}</div></div>`; };
-  const flown = new Set(flights.map(f => f.aircraft).filter(Boolean)), cnt = Object.fromEntries(s.aircraft);
-  return `<div class="info"><h3>Milestones</h3>
-      ${goal('Flights', s.n, [50, 100, 150, 200, 250, 300, 400, 500], '')}${goal('Distance', s.km, [100000, 250000, 384400, 500000, 750000, 1000000], ' km')}${goal('Airports', s.airports.length, [25, 50, 75, 100, 150], '')}${goal('Airlines', s.airlines.length, [10, 20, 30, 40], '')}
-      <div class="mile"><i>🌕</i><div>The Moon is 384,400 km away. You have flown ${Math.round(s.km / 3844)}% of that.</div></div>
-      <div class="mile"><i>🌊</i><div><b>${atl}</b> Atlantic crossings · <b>${long}</b> long-haul flights (3,700 km or more) · <b>${eq}</b> crossings of the equator</div></div>
-      <div class="mile"><i>🧭</i><div>Furthest north ${esc(nm(ext(1, true)))} · south ${esc(nm(ext(1, false)))} · east ${esc(nm(ext(2, true)))} · west ${esc(nm(ext(2, false)))}</div></div>
-      ${busiest ? `<div class="mile"><i>📅</i><div>Biggest day of flying: ${esc(fmtDate(busiest[0]))}, ${busiest[1].n} ${busiest[1].n === 1 ? 'flight' : 'flights'}, ${fmtN(busiest[1].km)} km (dated flights only)</div></div>` : ''}</div>
-    <div class="info"><h3>Aircraft collection</h3><p>${TYPES.filter(t => flown.has(t)).length} of ${TYPES.length} types flown.</p><div class="board">${TYPES.map(t => `<div class="${flown.has(t) ? 'on' : ''}"><b>${esc(t)}</b>${flown.has(t) ? cnt[t] + (cnt[t] === 1 ? ' flight' : ' flights') : 'not yet'}</div>`).join('')}</div></div>`;
+  if (!flights.length) return '<section class="tc-card" id="noStats"><p class="fl-line">Statistics appear once the log has flights.</p></section>';
+  const s = stats(), A = airports(), nm = c => (A[c] ? A[c].name.replace(/\s+(International\s+)?Airport$/i, '') + ' ' : '') + '(' + c + ')', fl = f => `${f.from_code} to ${f.to_code} · ${fmtN(f.distance_km)} km`;
+  const biz = flights.filter(f => f.cabin && f.cabin !== 'economy').length, top = (rows, n) => rows.slice(0, n).map(([k, v]) => [k, v + '×']);
+  return `<div class="fl-acts"><button type="button" class="btn" id="shareCard">Share card</button></div><div class="fl-cols"><div>
+    ${card('Totals', 'stTotals', [['Flights', fmtN(s.n)], ['Distance', fmtN(s.km) + ' km', (s.km / 40075).toFixed(1) + ' times around the Earth · ' + Math.round(s.km / 3844) + '% of the way to the Moon'],
+      ['Time in the air', fmtN(s.hours) + ' h', 'about ' + (s.hours / 24).toFixed(1) + ' days, estimated from distance'], ['CO₂e', (s.co2 / 1000).toFixed(1) + ' t', 'your share as a passenger, an estimate'],
+      ['Airports', String(s.airports.length)], ['Airlines', String(s.airlines.length)]])}
+    ${card('Records', 'stRecords', [['Longest flight', fl(s.longest)], ['Shortest flight', fl(s.shortest)], ['Most-flown route', s.routes[0][0] + ' · ' + s.routes[0][1] + '×'],
+      ['Most-used aircraft', s.aircraft.length ? s.aircraft[0][0] + ' · ' + s.aircraft[0][1] + '×' : 'Not known'], ['Average flight', fmtN(s.km / s.n) + ' km']])}
+    </div><div>
+    ${card('Top airports', 'stAirports', top(s.airports.map(([c, v]) => [nm(c), v]), 5))}${card('Top routes', 'stRoutes', top(s.routes, 5))}${card('Top airlines', 'stAirlines', top(s.airlines, 5))}${card('Aircraft', 'stAircraft', top(s.aircraft, 8))}
+    </div></div>
+    <p class="asof">How the estimates are made. Airports count departures and arrivals; a route counts both directions. Distance is the shortest path between the two airports. Time in the air assumes about 800 km/h plus half an hour per flight. CO₂e uses UK government (DESNZ) 2025 factors per passenger-kilometre, including the extra warming effect of flying at altitude: economy 0.126 kg under 3,700 km and 0.117 kg above; business 0.189 kg and 0.339 kg. ${biz} of your flights are counted in a premium cabin. The factors were taken from a third-party copy of the official table, so treat the total as a rough guide.</p>`;
 }
 const typeOptions = cur => `<option value="">Not known</option>` + TYPES.concat(['Other']).map(t => `<option ${cur === t ? 'selected' : ''}>${esc(t)}</option>`).join('') + (cur && cur !== 'Other' && !TYPES.includes(cur) ? `<option selected>${esc(cur)}</option>` : '');
-function renderTodo() {
-  const list = sorted().filter(f => f.date === UNKNOWN || !f.aircraft || f.aircraft_guess);
-  if (!list.length) return '<div class="empty">Nothing to complete: every flight has a date and a confirmed aircraft.</div>';
-  const nd = list.filter(f => f.date === UNKNOWN).length, ng = list.filter(f => f.aircraft_guess || !f.aircraft).length;
-  return `<p class="sub">${nd} flights have no real date (shown as 1 Jan 2000) and ${ng} have an aircraft that is missing or a guess. Fill in what you remember and press Save on that row; leave the rest.</p>
-    <div class="list">${list.slice(0, 250).map(f => `<div class="fill" data-id="${esc(f.id)}"><div><span class="code">${esc(f.from_code)} → ${esc(f.to_code)}</span> · ${esc(f.airline)} · ${fmtN(f.distance_km)} km${f.notes ? ' · ' + esc(f.notes) : ''}</div>
-      <div class="two"><label class="fld">Date<input type="date" data-k="date" value="${f.date === UNKNOWN ? '' : esc(f.date)}"></label><label class="fld">Aircraft${f.aircraft_guess ? ' (guess)' : ''}<select data-k="aircraft">${typeOptions(f.aircraft)}</select></label></div>
-      <div class="linkrow"><button class="btn sm primary" data-fill="${esc(f.id)}">Save</button>${f.aircraft_guess ? `<button class="btn sm" data-okguess="${esc(f.id)}">The guess is right</button>` : ''}</div></div>`).join('')}</div>`;
-}
-function renderMap() { return flights.length ? '<div class="mapbox"><div id="fmap" class="lmap world"></div></div><p class="note" id="mapNote">Dots are airports, larger the more often you used them. Lines are routes, thicker the more often you flew them. Tap one to list its flights.</p><div class="list" id="mapList"></div>' : '<div class="empty">The map appears once the log has flights.</div>'; }
-function mountMap() {
-  const el = $('fmap'); if (!el) return;
-  if (!window.L) { el.outerHTML = '<div class="empty">The map is not available without a connection.</div>'; return; }
-  const L = window.L;
-  try {
-    lmap = L.map(el, { worldCopyJump: true, minZoom: 1 });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, crossOrigin: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(lmap);
-    const show = (title, list) => { $('mapNote').innerHTML = `<b>${esc(title)}</b> · ${list.length} ${list.length === 1 ? 'flight' : 'flights'}`; $('mapList').innerHTML = list.map(rowHtml).join(''); bindRows($('mapList')); };
-    const routes = {}; flights.forEach(f => { const k = routeKey(f); (routes[k] = routes[k] || []).push(f); });
-    Object.entries(routes).forEach(([k, list]) => { const f = list[0]; arc([f.from_lat, f.from_lon], [f.to_lat, f.to_lon]).forEach(seg => L.polyline(seg, { color: '#C2610C', weight: Math.min(7, 1 + list.length * 0.5), opacity: .55 }).addTo(lmap).bindTooltip(esc(k + ' · ' + list.length + '×')).on('click', () => show(k, list))); });
-    const aps = {}; flights.forEach(f => [[f.from_code, f.from_lat, f.from_lon, f.from_name], [f.to_code, f.to_lat, f.to_lon, f.to_name]].forEach(([c, la, lo, n]) => { (aps[c] = aps[c] || { la, lo, n, list: [] }).list.push(f); }));
-    const pts = [];
-    Object.entries(aps).forEach(([c, a]) => { pts.push([a.la, a.lo]); L.circleMarker([a.la, a.lo], { radius: Math.min(14, 3 + Math.sqrt(a.list.length) * 1.4), color: '#fff', weight: 1.5, fillColor: '#101D30', fillOpacity: .9 }).addTo(lmap).bindTooltip(esc(c + ' · ' + a.n + ' · ' + a.list.length + '×')).on('click', () => show(c + ' ' + a.n, a.list)); });
-    lmap.fitBounds(L.latLngBounds(pts).pad(0.08));
-  } catch (e) { el.outerHTML = '<div class="empty">The map did not load.</div>'; lmap = null; }
-}
 
 // ---------- add / edit ----------
 // Arriving from a trip guide ("Log the flight"): the form opens with what the booking knew. Nothing is saved until you press Save.
@@ -223,11 +208,12 @@ function prefill() {
 function flightForm(f, start) {
   const v = f || start || { date: today(), airline: '', from_code: '', to_code: '', aircraft: '', cabin: 'economy', notes: '' }, A = airports();
   const lab = c => A[c] ? A[c].name + ' (' + c + ')' : '', airlines = [...new Set(flights.map(x => x.airline).filter(Boolean))].sort();
-  modal(`<h3>${f ? 'Edit flight' : 'Add a flight'}</h3>
+  modal(`<h3 id="modalTitle">${f ? 'Edit flight' : 'Add a flight'}</h3>
     <div class="two"><label class="fld">Date<input type="date" id="fDate" value="${v.date === UNKNOWN ? '' : esc(v.date)}"></label><label class="fld">Airline<input id="fAirline" list="fAirlines" maxlength="60" value="${esc(v.airline)}" placeholder="British Airways"><datalist id="fAirlines">${airlines.map(a => `<option value="${esc(a)}">`).join('')}</datalist></label></div>
     <label class="fld">From<input id="fFrom" autocomplete="off" value="${esc(lab(v.from_code))}" data-code="${esc(v.from_code)}" placeholder="City, airport name or code"></label><div class="sug" id="fFromS" hidden></div>
     <label class="fld">To<input id="fTo" autocomplete="off" value="${esc(lab(v.to_code))}" data-code="${esc(v.to_code)}" placeholder="City, airport name or code"></label><div class="sug" id="fToS" hidden></div>
     <div class="two"><label class="fld">Aircraft<select id="fAircraft">${typeOptions(v.aircraft)}</select></label><label class="fld">Cabin<select id="fCabin">${Object.entries(CABINS).map(([k, l]) => `<option value="${k}" ${v.cabin === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    ${f && f.aircraft_guess ? '<label class="fl-check"><input type="checkbox" id="fGuess" checked><span>The aircraft is a guess. Untick it once you are sure.</span></label>' : ''}
     <label class="fld">Notes<textarea class="ta" id="fNotes" rows="2" maxlength="500">${esc(v.notes)}</textarea></label>
     <p class="hint">Leave the date empty if you do not know it; it is saved as 1 Jan 2000.</p><p class="err" id="fErr" role="alert"></p>
     <div class="row">${f ? '<button class="btn" type="button" id="fDel">Delete</button>' : ''}<button class="btn" type="button" id="fX">Cancel</button><button class="btn primary" type="button" id="fOk">Save</button></div>`, () => {
@@ -238,7 +224,7 @@ function flightForm(f, start) {
       const fc = $('fFrom').dataset.code, tc = $('fTo').dataset.code;
       if (!A[fc] || !A[tc]) { $('fErr').textContent = 'Choose both airports from the suggestions that appear as you type.'; return; }
       if (fc === tc) { $('fErr').textContent = 'The two airports are the same.'; return; }
-      const air = $('fAircraft').value, row = clean({ date: $('fDate').value, airline: $('fAirline').value, from_code: fc, to_code: tc, aircraft: air, aircraft_guess: f && f.aircraft_guess && air === f.aircraft, cabin: $('fCabin').value, notes: $('fNotes').value });
+      const air = $('fAircraft').value, row = clean({ date: $('fDate').value, airline: $('fAirline').value, from_code: fc, to_code: tc, aircraft: air, aircraft_guess: !!(f && f.aircraft_guess && air === f.aircraft && $('fGuess') && $('fGuess').checked), cabin: $('fCabin').value, notes: $('fNotes').value });
       $('fOk').disabled = true;
       try {
         const res = f ? await sb.from('flights').update(row).eq('id', f.id).select().maybeSingle() : await sb.from('flights').insert(row).select().maybeSingle();
@@ -252,9 +238,6 @@ function flightForm(f, start) {
       try { const { error } = await sb.from('flights').delete().eq('id', f.id); if (error) { $('fErr').textContent = 'Could not delete.'; return; } flights = flights.filter(x => x.id !== f.id); closeModal(); toast('Flight deleted'); render(); } catch (x) { $('fErr').textContent = 'Could not delete: are you offline?'; }
     };
   });
-}
-async function patch(id, change, msg) {
-  try { const { data, error } = await sb.from('flights').update(change).eq('id', id).select().maybeSingle(); if (error || !data) { toast('Could not save'); return; } flights[flights.findIndex(x => x.id === id)] = data; toast(msg); render(); } catch (e) { toast('Could not save: are you offline?'); }
 }
 async function importFile(file) {
   try {
@@ -285,7 +268,7 @@ function countries() {
   if (!CL) { CL = { list: [], by: {} }; String(window.COUNTRIES || '').split('\n').forEach(l => { const p = l.split('|'); if (p.length === 3 && /^[A-Z]{2}$/.test(p[0])) { const c = { code: p[0], name: p[1], cont: p[2] }; CL.list.push(c); CL.by[c.code] = c; } }); }
   return CL;
 }
-// The target: the countries of your bucket list entries that are not done yet (Explore, My bucket list). A country
+// The target: the countries of your bucket list entries that are not done yet (the Bucket list page). A country
 // comes from an entry's country and from the places on it; an entry that only names a city is not counted here.
 let goal = new Set();
 function goalCodes(bucket) {
@@ -307,18 +290,18 @@ function countryLists() {
   const C = countries(), q = cq.trim().toLowerCase();
   return CONT.map(([k, label]) => {
     const all = C.list.filter(c => c.cont === k), rows = all.filter(c => !q || c.name.toLowerCase().includes(q)); if (!rows.length) return '';
-    return `<div class="info"><h3>${label} <span style="font-weight:400;font-size:13px;color:var(--muted)">${all.filter(c => visited.has(c.code)).length} visited</span></h3><div class="ccgrid">${rows.map(c => `<label class="cc${visited.has(c.code) ? ' on' : ''}"><input type="checkbox" data-cc="${c.code}" ${visited.has(c.code) ? 'checked' : ''}><span>${esc(c.name)}</span></label>`).join('')}</div></div>`;
-  }).join('') || '<div class="empty">No country matches.</div>';
+    return `<h2 class="tc-h">${label}<small>${all.filter(c => visited.has(c.code)).length} visited</small></h2><section class="tc-card"><div class="ccgrid">${rows.map(c => `<label class="cc${visited.has(c.code) ? ' on' : ''}"><input type="checkbox" data-cc="${c.code}" ${visited.has(c.code) ? 'checked' : ''}><span>${esc(c.name)}</span></label>`).join('')}</div></section>`;
+  }).join('') || '<section class="tc-card"><p class="fl-line">No country matches.</p></section>';
 }
 function renderCountries() {
   if (!visitedOk) return '<div class="warnbox">The database is not up to date, so countries cannot be saved yet: see "Updating" in WEBAPP.md.</div>';
   const C = countries(), sg = suggested(), tg = toGo();
-  return `<p class="linkrow"><button class="btn primary" id="shareCard">Share card</button></p>
-    <div class="kpis"><div class="kpi"><b id="ccCount">${visited.size}${tg.length ? ' / ' + (visited.size + tg.length) : ''}</b><span>${tg.length ? 'countries visited vs. target' : (visited.size === 1 ? 'country' : 'countries') + ' visited'}</span></div>${tg.length ? `<div class="kpi"><b id="ccToGo">${tg.length}</b><span>still to go, from your bucket list</span></div>` : ''}</div>
-    ${tg.length ? `<p class="note" id="ccGoal">Your target is the countries you have visited plus those on your bucket list. Still to go: ${esc(tg.map(c => C.by[c].name).join(', '))}. They are shaded on the map.</p>` : ''}
-    ${sg.length ? `<div class="info" id="ccSugg"><h3>From your flights</h3><p>Your flights started or ended in ${sg.length === 1 ? 'a country that is' : sg.length + ' countries that are'} not ticked: ${esc(sg.map(c => C.by[c].name).join(', '))}.</p><p class="linkrow"><button class="btn sm primary" id="ccAll">Add ${sg.length === 1 ? 'it' : 'them all'}</button><button class="btn sm" id="ccHide">Do not suggest these</button></p></div>` : ''}
-    <div class="mapbox"><div id="ccmap" class="lmap world ccmap" role="img" aria-label="World map: the countries you have visited are filled in"></div></div>
-    <p class="note">Tap a country on the map to tick or untick it. Small countries are easier to find in the list below.</p>
+  return `<div class="fl-acts"><button type="button" class="btn" id="shareCard">Share card</button></div>
+    <section class="tc-card" id="ccFigures"><dl class="tc-facts"><div><dt>Countries visited${tg.length ? '<small>and your target: these plus the countries on your bucket list</small>' : ''}</dt><dd id="ccCount">${visited.size}${tg.length ? ' / ' + (visited.size + tg.length) : ''}</dd></div>
+      ${tg.length ? `<div><dt>Still to go, from your bucket list<small id="ccGoal">${esc(tg.map(c => C.by[c].name).join(', '))}. They are shaded on the map.</small></dt><dd id="ccToGo">${tg.length}</dd></div>` : ''}</dl></section>
+    ${sg.length ? `<h2 class="tc-h">From your flights</h2><section class="tc-card fl-sugg" id="ccSugg"><p>Your flights started or ended in ${sg.length === 1 ? 'a country that is' : sg.length + ' countries that are'} not ticked: ${esc(sg.map(c => C.by[c].name).join(', '))}.</p><div class="fl-acts"><button type="button" class="btn primary" id="ccAll">Add ${sg.length === 1 ? 'it' : 'them all'}</button><button type="button" class="btn" id="ccHide">Do not suggest these</button></div></section>` : ''}
+    <section class="tc-card cc-map"><div id="ccmap" class="lmap world ccmap" role="img" aria-label="World map: the countries you have visited are filled in"></div></section>
+    <p class="fl-line">Tap a country on the map to tick or untick it. Small countries are easier to find in the list below.</p>
     <label class="fld">Search a country<input id="cq" type="search" value="${esc(cq)}" placeholder="Vatican City"></label>
     <div id="cclist">${countryLists()}</div>
     <p class="asof">The list has the 193 member states of the United Nations plus Vatican City and Palestine. Tick the countries you have been to, however you got there.</p>`;
@@ -330,7 +313,8 @@ function mountCountries() {
   const L = window.L, W = window.TCWorld, C = countries();
   if (!L || !W || !W.shapes().length) { el.parentNode.hidden = true; return; }
   try {
-    lmap = L.map(el, { minZoom: 0, maxZoom: 6, zoomSnap: 0.25, attributionControl: false, maxBounds: [[-85, -200], [85, 200]], worldCopyJump: false });
+    const still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);   // no gliding zoom for someone who asked for less motion
+    lmap = L.map(el, { minZoom: 0, maxZoom: 6, zoomSnap: 0.25, attributionControl: false, maxBounds: [[-85, -200], [85, 200]], worldCopyJump: false, zoomAnimation: !still, fadeAnimation: !still, inertia: !still });
     const layer = L.geoJSON(W.geojson(), {
       filter: f => f.properties.name !== 'Antarctica',
       style: f => ({ className: 'cshape' + (f.properties.code ? '' : ' nocode') + (visited.has(f.properties.code) ? ' on' : goal.has(f.properties.code) ? ' goal' : ''), weight: 0.6 }),
@@ -345,15 +329,16 @@ function mountCountries() {
     lmap.on('moveend', () => { ccView = { c: lmap.getCenter(), z: lmap.getZoom() }; });
   } catch (e) { el.parentNode.hidden = true; }
 }
-function bindCountries() { $('view').querySelectorAll('[data-cc]').forEach(b => b.onchange = () => setVisited([b.dataset.cc], b.checked)); }
-async function setVisited(codes, on) {
+function bindCountries() { $('view').querySelectorAll('[data-cc]').forEach(b => b.onchange = () => setVisited([b.dataset.cc], b.checked, true)); }
+async function setVisited(codes, on, fromList) {
   const C = countries(); codes = codes.filter(c => C.by[c] && visited.has(c) !== on); if (!codes.length) return;
-  codes.forEach(c => on ? visited.add(c) : visited.delete(c)); render();
+  const again = () => { render(); if (fromList) { const b = $('view').querySelector('[data-cc="' + codes[0] + '"]'); if (b) try { b.focus(); } catch (e) { } } };   // the tick box keeps the keyboard
+  codes.forEach(c => on ? visited.add(c) : visited.delete(c)); again();
   try {
     const r = on ? await sb.from('visited_countries').insert(codes.map(code => ({ code }))) : await sb.from('visited_countries').delete().eq('code', codes[0]);
     if (r.error) throw new Error(r.error.code || 'error');
     toast(on ? (codes.length === 1 ? C.by[codes[0]].name + ' added' : codes.length + ' countries added') : C.by[codes[0]].name + ' removed');
-  } catch (e) { codes.forEach(c => on ? visited.delete(c) : visited.add(c)); render(); toast('Could not save. Are you offline?'); }
+  } catch (e) { codes.forEach(c => on ? visited.delete(c) : visited.add(c)); again(); toast('Could not save. Are you offline?'); }
 }
 
 // ---------- share card: a picture with the headline numbers, drawn on this device ----------
@@ -381,11 +366,11 @@ ${rows.map(([k, n, l], i) => { const y = top + i * (rh + gap); return `<g data-r
 }
 function shareCard() {
   const o = Object.assign({ countries: true, flights: true, earth: true, name: '' }, lsGet('card-opts') || {}); o.name = String(o.name || '').slice(0, 24);
-  const draw = () => { $('cardBox').innerHTML = cardSvg(o).replace('<svg ', '<svg style="width:100%;height:auto;display:block" '); $('cardMsg').textContent = cardRows(o).length ? '' : 'Choose at least one number.'; lsSet('card-opts', o); };
-  modal(`<h3>Share card</h3><p class="hint">A picture with your headline numbers, made on this device. It shows no routes, dates or places.</p>
-    <label class="fld">Your name (optional)<input id="cardName" maxlength="24" value="${esc(o.name)}" placeholder="Riccardo"></label>
+  const draw = () => { $('cardBox').innerHTML = cardSvg(o); $('cardMsg').textContent = cardRows(o).length ? '' : 'Choose at least one number.'; lsSet('card-opts', o); };
+  modal(`<h3 id="modalTitle">Share card</h3><p class="hint">A picture with your headline numbers, made on this device. It shows no routes, dates or places.</p>
+    <label class="fld">Your name (optional)<input id="cardName" maxlength="24" value="${esc(o.name)}" placeholder="Al"></label>
     <div class="linkrow">${[['countries', 'Countries'], ['flights', 'Flights'], ['earth', 'Around the Earth']].map(([k, l]) => `<label class="cc"><input type="checkbox" data-card="${k}" ${o[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-    <div id="cardBox" style="max-width:300px;margin:12px auto"></div><p class="err" id="cardMsg" role="alert"></p>
+    <div id="cardBox" class="fl-card"></div><p class="err" id="cardMsg" role="alert"></p>
     <div class="row"><button class="btn" type="button" id="cardX">Close</button><button class="btn" type="button" id="cardShare" hidden>Share</button><button class="btn primary" type="button" id="cardGet">Download image</button></div>`, () => {
     draw(); $('cardX').onclick = closeModal;
     $('cardName').oninput = e => { o.name = e.target.value; draw(); };
@@ -420,8 +405,6 @@ function bind() {
   if ($('importFile')) $('importFile').onchange = e => { if (e.target.files[0]) importFile(e.target.files[0]); };
   if ($('q')) $('q').oninput = e => { query = e.target.value; const list = sorted().filter(matches); $('flist').innerHTML = listHtml(list); $('qCount').textContent = list.length + ' of ' + flights.length + ' flights'; bindRows($('flist')); };
   bindRows(v);
-  v.querySelectorAll('[data-fill]').forEach(b => b.onclick = () => { const box = b.closest('.fill'), f = flights.find(x => x.id === b.dataset.fill), d = box.querySelector('[data-k="date"]').value, a = box.querySelector('[data-k="aircraft"]').value; patch(f.id, { date: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : UNKNOWN, aircraft: a, aircraft_guess: f.aircraft_guess && a === f.aircraft }, 'Saved'); });
-  v.querySelectorAll('[data-okguess]').forEach(b => b.onclick = () => patch(b.dataset.okguess, { aircraft_guess: false }, 'Marked as confirmed'));
 }
 if (sb) setTimeout(() => { if (!uid && !loaded) render(); }, 1500);
 })();

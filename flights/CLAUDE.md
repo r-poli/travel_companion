@@ -7,5 +7,9 @@ owner's approval before building it.
   page.
 - `airports.js` and `countries.js` are data. The profile (`../profile/`), the globe, the tap map and the pictures
   to share read them too: do not change their line format.
-- Since 4.0 this page is the flight log inside Been. Its bar is `../nav.js`; its sub-tabs lead to the profile.
+- This page is two tabs of My profile (id `been` in the code): the flight log (`flights/`, with Log and Stats and
+  nothing else) and Countries (`flights/#countries`). Any other `#` opens the Log. The Map, Milestones and
+  "To complete" views were removed in 4.0.1; a Milestones card is on the profile.
+- Its bar is `../nav.js`; the tabs Profile, Flight log, Countries, Friends are drawn by `TCNav.profileTabs`.
+- The Countries map draws the site's own country shapes. This page loads no map tiles.
 - No inline scripts on this page. Everything shown is escaped with `esc()`.

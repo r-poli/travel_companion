@@ -28,14 +28,14 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
 (async () => {
   const { srv, base } = await H.serve(), browser = await chromium.launch();
   try {
-    // ================= the first person (the admin): Next, Route planner =================
+    // ================= the first person (the admin): the Route planner, the Bucket list =================
     let o = await H.open(browser, base, { init: seed(0, 4), viewport: { width: 1200, height: 900 } }), page = o.page;
     const rows = () => page.locator('#list > li').count();
     const mine = () => rowOf(page, 'u-admin');
     await page.goto(base + '#routes'); await page.waitForTimeout(900);
     await step('Route planner lists destinations, with the wishlist kept in the account', async () => {
-      assert.ok(await rows() > 50); assert.strictEqual(await page.textContent('#own-name'), 'Owner');
-      assert.strictEqual(await text(page, '#next-tabs [aria-current="page"]'), 'Route planner');           // the admin's fourth sub-tab of Next
+      assert.ok(await rows() > 50); assert.strictEqual(await page.textContent('#own-name'), 'owner@example.com');   // the foot names the account by its address
+      assert.strictEqual(await text(page, '#next-tabs [aria-current="page"]'), 'Route planner');           // the admin's second sub-tab of Bucket list
       await page.fill('#f-q', 'lisbon'); assert.strictEqual(await page.inputValue('#list > li:first-child select.st'), 'w'); await page.fill('#f-q', '');
     });
     await step('Route planner: no nights control; each place is priced at its own shortest stay', async () => { assert.strictEqual(await page.locator('#f-nights').count(), 0); assert.match(await page.textContent('#summary'), /shortest stay recommended/); });
@@ -59,15 +59,14 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
       await page.click('#mg-countries summary'); await page.selectOption('#mc-pick', 'Malta'); await page.selectOption('#mc-l', '1'); await page.click('#mc-save'); await page.waitForTimeout(300);
       assert.strictEqual((await db(page)).site_data.find(r => r.key === 'countries').data.safety.Malta.l, 1);
     });
-    await step('Next, When to go: a bucket-list entry with a country shows its figures; no flight time without a home city', async () => {
-      await page.goto(base + '#map'); await page.waitForTimeout(600);
+    await step('Bucket list: three sections and the lists of others; an entry with a country shows its figures; no flight time without a home city', async () => {
+      await page.goto(base + '#map'); await page.waitForSelector('#mylist', { state: 'visible' }); await page.waitForTimeout(600);   // the view changes on the address change, a moment after it
+      assert.deepStrictEqual(await texts(page, '#mylist h2'), ['Where to go', 'When to go', 'My bucket list', 'Shared with you']); assert.ok(await page.locator('#app').isHidden());   // the month map of version 3 is no longer shown
       assert.ok(await page.locator('#ml-form').isHidden()); await page.click('#ml-new'); await page.fill('#ml-text', 'See the northern lights'); await page.selectOption('#ml-country', 'Norway'); await page.click('#ml-add'); await page.waitForTimeout(400);
       const b = (await mine()).bucket[0]; assert.strictEqual(b.text, 'See the northern lights'); assert.strictEqual(b.country, 'Norway');
       assert.match(await page.textContent('#ml-list'), /Best months/); assert.ok(await page.locator('#ml-when .wrow').count() >= 2);
+      assert.strictEqual(await page.locator('#ml-list > li[data-id]').count(), 1); assert.strictEqual(await page.locator('#ml-list h2, #ml-list section, #ml-list [data-group]').count(), 0);   // one list, no groups
       assert.ok(!/Flight from/.test(await page.textContent('#ml-list')), 'a flight time is shown to a person with no home city'); assert.ok(await page.locator('#ml-home a').isVisible());
-      await page.click('#next-tabs a[data-tab="month"]'); await page.waitForTimeout(600);
-      const monthView = await page.evaluate(() => { const m = document.getElementById('map'), r = m ? m.getBoundingClientRect() : null, hid = []; for (let e = m; e && e !== document.body; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === 'none') hid.push(e.id || e.className || e.tagName); return { hash: location.hash, w: r ? Math.round(r.width) : -1, h: r ? Math.round(r.height) : -1, hiddenBy: hid }; });
-      assert.ok(monthView.w > 0 && monthView.h > 0 && !monthView.hiddenBy.length, 'By month does not show the month map (smoke 4.0.1): ' + JSON.stringify(monthView));   // the view changes on the address change, a moment after the click
       await page.click('#next-tabs a[data-tab="routes"]'); await page.waitForSelector('#view-routes', { state: 'visible' });
     });
     let wishLink, bucketLink;
@@ -75,31 +74,37 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
       await page.click('#friends summary'); await page.click('[data-mk="wishlist"]'); await page.waitForTimeout(300); await page.click('[data-mk="bucket"]'); await page.waitForTimeout(300);
       wishLink = await page.inputValue('#sh-url-wishlist'); bucketLink = await page.inputValue('#sh-url-bucket'); assert.match(wishLink, /\?share=[0-9a-f]{32}$/); assert.notStrictEqual(wishLink, bucketLink);
     });
-    assert.deepStrictEqual(o.errors, [], 'Next: page errors');
+    assert.deepStrictEqual(o.errors, [], 'Bucket list: page errors');
 
     // ================= the first person: a trip, and a link to it =================
     const trip = async () => (await db(page)).trips.find(t => t.id === 'rome-test').data;
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(base + 'guide/?trip=rome-test'); await page.waitForTimeout(1100);
-    await step('Guide opens on today, with the bar at the bottom', async () => { assert.strictEqual(await page.locator('.nowcard').count(), 1); assert.strictEqual(await page.locator('#bbar button').count(), 5); assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); });
+    await step('Guide opens on today, with one row of tabs at the top and one bar at the bottom', async () => { assert.strictEqual(await page.locator('.nowcard').count(), 1); assert.strictEqual(await page.locator('#bbar').count(), 0); assert.ok(await page.locator('#tabs .tab').count() >= 5); assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); });
     await step('Guide: every day has its own colour', async () => { const c = await page.evaluate(() => ['d1', 'd2', 'd3', 'd4'].map(k => getComputedStyle(document.documentElement).getPropertyValue('--d' + k).trim())); assert.strictEqual(new Set(c).size, 4); });
-    await page.click('#bbar [data-v="itin"]'); await page.click('#useDraft'); await page.waitForTimeout(300); await page.locator('.ovc').nth(1).click(); await page.waitForTimeout(400);
+    await page.click('#tabs [data-v="itin"]'); await page.click('#useDraft'); await page.waitForTimeout(300); await page.locator('.ovc').nth(1).click(); await page.waitForTimeout(400);
     await step('Guide: stops have times and can be ticked off', async () => { assert.match(await page.locator('.card .when').first().textContent(), /^\d\d:\d\d–\d\d:\d\d$/); await page.locator('.card [data-act="done"]').first().click(); await page.waitForTimeout(150); assert.strictEqual(await page.locator('.card.is-done').count(), 1); });
     await step('Guide: a day can be edited', async () => { await page.click('#dayEdit'); await page.fill('#dTitle', 'Old Rome'); await page.locator('#dCols button').nth(3).click(); await page.click('#dOk'); await page.waitForTimeout(300); const d = (await trip()).days[1]; assert.strictEqual(d.title, 'Old Rome'); assert.match(d.color, /^#[0-9A-F]{6}$/i); });
-    const more = async v => { await page.click('#bbar [data-more]'); await page.locator(`#sheetGrid button[data-v="${v}"]`).click(); await page.waitForTimeout(300); };
+    const more = async v => { await page.click(`#tabs [data-v="${v}"]`); await page.waitForTimeout(300); };   // every part of a trip is a tab in the one row
     await step('Guide: dates and length can be changed; closing days follow', async () => {
       await more('set'); await page.click('#sTrip');
       const d = new Date(); d.setDate(d.getDate() + 40); await page.fill('#tStart', d.toISOString().slice(0, 10)); await page.fill('#tDays', '9'); await page.click('#tOk'); await page.waitForTimeout(300);
       const T = await trip(); assert.strictEqual(T.days.length, 9); assert.strictEqual(T.days[0].date, d.toISOString().slice(0, 10));
       assert.deepStrictEqual(T.catalog.find(c => c.name === 'Borghese Gallery').closed, T.days.filter(x => new Date(x.date + 'T12:00').getDay() === 1).map(x => x.k));
     });
-    await step('Guide: bookings have shortcuts', async () => { await page.click('#bbar [data-v="book"]'); assert.match(await page.locator('.tleg .sc').first().textContent(), /Copy code.*Navigate/); });
+    await step('Guide: bookings have shortcuts', async () => { await page.click('#tabs [data-v="book"]'); assert.match(await page.locator('.tleg .sc').first().textContent(), /Copy code.*Navigate/); });
     await step('Guide: the currency converter works from a saved rate', async () => { await more('info'); await page.click('#fxGet'); await page.waitForTimeout(400); await page.fill('#fxA', '119'); assert.strictEqual(await page.inputValue('#fxB'), '100'); });
     let tripLink;
     await step('Guide: a link to the trip lets people plan together; the tick box makes it view only', async () => {
       await more('set'); await page.waitForTimeout(400); await page.click('#shMake'); await page.waitForTimeout(400); tripLink = await page.inputValue('#shUrl'); assert.match(tripLink, /\?share=[0-9a-f]{32}$/);
       let s = (await db(page)).shares.find(x => x.kind === 'trip'); assert.strictEqual(s.can_edit, true); assert.strictEqual(s.with_bookings, false);
       await page.uncheck('#shEdit'); await page.waitForTimeout(400); s = (await db(page)).shares.find(x => x.kind === 'trip'); assert.strictEqual(s.can_edit, false);
+    });
+    await step('Travel guides: each trip is a cover on the list; the cover opens the trip', async () => {
+      await page.goto(base + 'guide/'); await page.waitForSelector('a.gd-cover[data-trip="rome-test"]', { state: 'visible' });
+      assert.strictEqual(await text(page, 'header.tc-band h1'), 'Travel guides'); assert.strictEqual(await page.locator('a.gd-cover').count(), 1); assert.strictEqual(await text(page, 'a.gd-cover[data-trip="rome-test"] .gd-cover-title'), 'Rome');
+      assert.strictEqual(await page.locator('#tabs .tab').count(), 0);                                // the list has no trip tabs
+      await page.click('a.gd-cover[data-trip="rome-test"]'); await page.waitForSelector('#tabs .tab', { state: 'visible' }); assert.match(page.url(), /guide\/\?trip=rome-test/); assert.strictEqual(await text(page, 'header.tc-band h1'), 'Rome');
     });
     assert.deepStrictEqual(o.errors, [], 'Guide: page errors');
 
@@ -114,8 +119,8 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     await step('A link opened without an account asks to sign up; a new account is created', async () => {
       await page.fill('#accName', 'Bea'); await page.fill('#accEmail', 'bea@example.com'); await page.fill('#accPass', 'a-long-password'); await page.click('#accForm button[type="submit"]'); await page.waitForTimeout(2500);
       assert.strictEqual((await db(page)).users.length, 2);
-      await page.goto(base + '#routes'); await page.waitForTimeout(1200);          // a new account lands on its profile; the lists are under Next
-      assert.strictEqual(await page.textContent('#own-name'), 'Bea');
+      await page.goto(base + '#routes'); await page.waitForTimeout(1200);          // a new account lands on its profile; the lists are under Bucket list
+      assert.strictEqual(await page.textContent('#own-name'), 'bea@example.com');
     });
     await step('The second person sees the shared wishlist, and nothing else of the first person', async () => {
       assert.match(await page.textContent('#share-body'), /Owner’s wishlist/); assert.match(await page.textContent('#share-body'), /Top 10: 2/);   // Lisbon and Madrid; the places themselves are marked in the list
@@ -139,13 +144,13 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
       assert.strictEqual((await db(page)).user_data.find(r => r.user_id !== 'u-admin').plan.f.LIS, 'w');
       await page.reload(); await page.waitForTimeout(900); await page.click('#pl-show [data-v="w"]'); assert.strictEqual(await page.locator('#list > li.pcard').count(), 1);   // the choice survives a reload
       await page.click('#pl-show [data-v="all"]');
-      await page.goto(base + 'guide/'); await page.waitForTimeout(900); assert.strictEqual(await page.locator('.ovc').count(), 0);   // no trips yet: the first person's is not visible
-      assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'Plan');
+      await page.goto(base + 'guide/'); await page.waitForTimeout(900); assert.strictEqual(await page.locator('.ovc, a.gd-cover').count(), 0); assert.strictEqual(await page.locator('#firstTrip').count(), 1);   // no trips yet: the first person's is not visible
+      assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'Travel guides');
     });
     await page.goto(bucketLink); await page.waitForTimeout(1500);
     await step('The bucket list link adds that list too, and the second person says what interests them', async () => {
       assert.match(await page.textContent('#share-body'), /Owner’s bucket list/);
-      await page.goto(base + '#map'); await page.waitForTimeout(900); assert.match(await page.textContent('#ml-shared'), /Owner’s bucket list[\s\S]*northern lights/);
+      await page.goto(base + '#map'); await page.waitForTimeout(900); assert.match(await page.textContent('#ml-shared'), /Owner[\s\S]*northern lights/);
       await page.click('#ml-shared [data-v="i"]'); await page.waitForTimeout(1100);
       const d = await db(page), sh = d.shares.find(x => x.kind === 'bucket'), b = d.user_data.find(r => r.user_id !== 'u-admin').plan.b;
       assert.strictEqual(b[sh.id][d.user_data.find(r => r.user_id === 'u-admin').bucket[0].id], 'i');
@@ -156,10 +161,10 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     await page.goto(tripLink); await page.waitForTimeout(1600);
     await step('The trip link opens the trip to view only: no editing, no bookings, no trip settings', async () => {
       assert.match(page.url(), /guide\/\?trip=rome-test/); assert.match(await page.textContent('#crumb'), /from Owner, to view/);
-      await page.click('#bbar [data-v="cat"]'); await page.waitForTimeout(200);
+      await page.click('#tabs [data-v="cat"]'); await page.waitForTimeout(200);
       assert.ok(await page.locator('.card').count() > 0); assert.strictEqual(await page.locator('.card [data-act="add"], .card [data-act="move"]:not([disabled])').count(), 0);
-      await page.click('#bbar [data-v="itin"]'); await page.locator('.ovc').first().click(); await page.waitForTimeout(300); assert.strictEqual(await page.locator('.card [data-act="rm"], .card .grip, #dayEdit, #dayOpt').count(), 0);
-      assert.strictEqual(await page.locator('#bbar [data-v="book"]').count(), 0); await page.click('#bbar [data-more]'); assert.strictEqual(await page.locator('#sheetGrid button[data-v="set"]').count(), 0);
+      await page.click('#tabs [data-v="itin"]'); await page.locator('.ovc').first().click(); await page.waitForTimeout(300); assert.strictEqual(await page.locator('.card [data-act="rm"], .card .grip, #dayEdit, #dayOpt').count(), 0);
+      assert.strictEqual(await page.locator('#tabs [data-v="book"]').count(), 0); assert.strictEqual(await page.locator('#tabs [data-v="set"]').count(), 0);
     });
     assert.deepStrictEqual(o.errors, [], 'Second person: page errors');
     // the owner now allows editing and bookings (done here straight in the stand-in database, as the owner's two tick boxes would)
@@ -168,14 +173,14 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     await step('With "edit" and "bookings" switched on, the second person can change the plan and read the bookings', async () => {
       assert.match(await page.textContent('#crumb'), /you can edit/);
       const before = JSON.stringify((await db(page)).trip_plans.find(p => p.trip_id === 'rome-test').days);
-      await page.click('#bbar [data-v="cat"]'); await page.waitForTimeout(200); await page.locator('.card [data-act="move"]:not([disabled])').first().click(); await page.waitForTimeout(150); await page.locator('#sheetGrid button').last().click(); await page.waitForTimeout(700);
+      await page.click('#tabs [data-v="cat"]'); await page.waitForTimeout(200); await page.locator('.card [data-act="move"]:not([disabled])').first().click(); await page.waitForTimeout(150); await page.locator('#sheetGrid button').last().click(); await page.waitForTimeout(700);
       assert.notStrictEqual(JSON.stringify((await db(page)).trip_plans.find(p => p.trip_id === 'rome-test').days), before);
       assert.strictEqual(await page.locator('#dayEdit').count(), 0);                                  // the plan and the places, not the trip itself
-      await page.click('#bbar [data-v="book"]'); await page.waitForTimeout(200); assert.strictEqual(await page.locator('.tleg').count(), 1); assert.strictEqual(await page.locator('#addBook').count(), 0);
+      await page.click('#tabs [data-v="book"]'); await page.waitForTimeout(200); assert.strictEqual(await page.locator('.tleg').count(), 1); assert.strictEqual(await page.locator('#addBook').count(), 0);
     });
     await page.goto(base + 'flights/'); await page.waitForTimeout(1000);
-    await step('Flights: under Been, next to the profile; a log of their own', async () => {
-      assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'Been'); assert.deepStrictEqual(await texts(page, '#beenTabs a'), ['Profile', 'Flight log']); assert.strictEqual(await text(page, '#beenTabs [aria-current="page"]'), 'Flight log');
+    await step('Flight log: under My profile, next to the profile and Countries; a log of their own', async () => {
+      assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'My profile'); assert.deepStrictEqual(await texts(page, '#beenTabs a'), ['Profile', 'Flight log', 'Countries', 'Friends']); assert.strictEqual(await text(page, '#beenTabs [aria-current="page"]'), 'Flight log');
       await page.click('#addFlight'); await page.fill('#fFrom', 'LHR'); await page.waitForTimeout(150); await page.locator('#fFromS button').first().click(); await page.fill('#fTo', 'FCO'); await page.waitForTimeout(150); await page.locator('#fToS button').first().click(); await page.click('#fOk'); await page.waitForTimeout(500);
       const f = (await db(page)).flights; assert.strictEqual(f.length, 1); assert.notStrictEqual(f[0].owner, 'u-admin');
     });
@@ -192,7 +197,7 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     // A trip has one link with one right, so "can edit" and "view only" are two seeds.
     const swRows = async (u, p) => ((await db(page)).trip_swipes || []).filter(r => (!u || r.user_id === u) && (!p || r.place_id === p));
     const notMine = async u => JSON.stringify(((await db(page)).trip_swipes || []).filter(r => r.user_id !== u));
-    const openTrip = async opts => { o = await H.open(browser, base, { init: world(opts) }); page = o.page; await page.goto(base + 'guide/?trip=swipe-trip'); await page.waitForSelector('#bbar [data-v="cat"]'); await page.waitForTimeout(900); await page.click('#bbar [data-v="cat"]'); await page.waitForSelector('#swipeBtn'); };
+    const openTrip = async opts => { o = await H.open(browser, base, { init: world(opts) }); page = o.page; await page.goto(base + 'guide/?trip=swipe-trip'); await page.waitForSelector('#tabs [data-v="cat"]'); await page.waitForTimeout(900); await page.click('#tabs [data-v="cat"]'); await page.waitForSelector('#swipeBtn'); };
     await openTrip({ as: 'u-b', trip: 'edit' });
     await step('Trip swipe: the button counts the places this person has not answered', async () => { assert.strictEqual(await page.textContent('#swipeBtn .tc-swipe-n'), '3'); });
     await step('Trip swipe: Want saves one answer of this person; Undo takes it back; the arrow keys answer too', async () => {
@@ -250,9 +255,9 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     // ================= 4.0: a visitor =================
     o = await H.open(browser, base, { init: world({}) }); page = o.page;
     await page.goto(base); await page.waitForSelector('#front .tc-tapmap-svg'); await page.waitForTimeout(600);
-    await step('Visitor: one Been, Next, Plan bar, none of the old bars, the front page and not the list', async () => {
-      assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); assert.deepStrictEqual(await texts(page, 'nav.tc-tabbar a'), ['Been', 'Next', 'Plan']);
-      assert.strictEqual(await page.locator('.tabs, .suite, #suite, #tab-map, #tab-routes').count(), 0);
+    await step('Visitor: one bar (My profile, Bucket list, Travel guides), none of the old bars, the front page and not the list', async () => {
+      assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); assert.deepStrictEqual(await texts(page, 'nav.tc-tabbar a'), ['My profile', 'Bucket list', 'Travel guides']);
+      assert.strictEqual(await page.locator('.suite, #suite, #tab-map, #tab-routes, #bbar').count(), 0); assert.ok(await page.locator('#next-tabs').isHidden());
       assert.ok(await page.locator('#front').isVisible()); assert.ok(await page.locator('#mylist').isHidden()); assert.match(await page.textContent('#h-new'), /Keep this: create a free account/);
     });
     await step('Visitor: two countries are counted and kept on this device; nothing is written to the database', async () => {
@@ -260,6 +265,7 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
       await page.dispatchEvent('#front path[data-code="PT"]', 'click'); await page.dispatchEvent('#front path[data-code="GB"]', 'click'); await page.waitForTimeout(200);   // a country's shape, not the middle of its box
       assert.strictEqual(await page.textContent('#front .tc-tapmap-count'), '2 countries · 1 continent'); assert.strictEqual(await local(page, 'tc-visitor'), '["GB","PT"]'); assert.strictEqual(JSON.stringify(await db(page)), before);
     });
+    await step('Visitor at an address with a # (#map): still the front page', async () => { await page.goto(base + '#map'); await page.waitForTimeout(500); assert.ok(await page.locator('#front').isVisible()); assert.ok(await page.locator('#mylist').isHidden()); assert.ok(await page.locator('#next-tabs').isHidden()); });
     await step('The privacy page has the bar too', async () => { await page.goto(base + 'privacy.html'); await page.waitForTimeout(700); assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); assert.strictEqual(await page.locator('nav.tc-tabbar a').count(), 3); });
     await step('Visitor signs in: lands on the profile; the ticks are in the account once; a reload adds nothing', async () => {
       await page.goto(base); await page.waitForSelector('#h-open');
@@ -271,61 +277,69 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     });
     assert.deepStrictEqual(o.errors, [], 'Visitor: page errors'); await o.ctx.close();
 
-    // ================= 4.0: Next for a signed-in person =================
+    // ================= 4.0: the Bucket list for a signed-in person =================
     o = await H.open(browser, base, { init: world({ as: 'u-admin', shb: true }) }); page = o.page;       // Bea sent Owner the link to her bucket list
     await page.goto(base);
     await step('Signed in, the front address leads to the profile', async () => { await page.waitForURL(/\/profile\/$/); });
-    await page.goto(base + '#map'); await page.waitForSelector('#ml-list section[data-group]'); await page.waitForTimeout(900);
-    await step('Next: When to go is current; the groups are those of TCLib.seasonSplit; the best months are kept for the profile', async () => {
-      assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'Next');
-      assert.deepStrictEqual(await texts(page, '#next-tabs a'), ['When to go', 'Swipe', 'By month', 'Route planner']); assert.strictEqual(await text(page, '#next-tabs [aria-current="page"]'), 'When to go');
-      const g = await page.evaluate(H.inPage.groups); assert.ok(g.n >= 2); assert.deepStrictEqual(g.bad, []); assert.ok(g.heading, 'the heading of the first group does not name the coming months');
-      assert.strictEqual(await page.locator('#ml-list section[data-group] li[data-id]').count(), g.n);
-      assert.ok(Object.keys(g.want).length > 0); assert.deepStrictEqual(g.best, g.want);                                   // localStorage['tc-best']
+    await page.goto(base + '#map'); await page.waitForSelector('#ml-list > li[data-id]'); await page.waitForTimeout(900);
+    await step('Bucket list: current in the bar and in the tabs; one list without groups; the best months are kept on the device', async () => {
+      assert.strictEqual(await page.locator('nav.tc-tabbar').count(), 1); assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'Bucket list');
+      assert.deepStrictEqual(await texts(page, '#next-tabs a'), ['Bucket list', 'Route planner']); assert.strictEqual(await text(page, '#next-tabs [aria-current="page"]'), 'Bucket list');
+      assert.deepStrictEqual(await texts(page, '#mylist h2'), ['Where to go', 'When to go', 'My bucket list', 'Shared with you']);
+      const ids = (await mine()).bucket.map(x => x.id).sort(), shown = await page.locator('#ml-list > li[data-id]').evaluateAll(l => l.map(e => e.getAttribute('data-id')).sort());
+      assert.strictEqual(ids.length, 2); assert.deepStrictEqual(shown, ids); assert.strictEqual(await page.locator('#ml-list h2, #ml-list section, #ml-list [data-group]').count(), 0);
+      const best = JSON.parse(await local(page, 'tc-best') || '{}');                                                      // localStorage['tc-best']: the best months of each entry
+      assert.strictEqual(best.a1, '111100000011'); assert.ok(Object.keys(best).every(k => ids.includes(k) && /^[01]{12}$/.test(best[k])), JSON.stringify(best));
     });
-    await step('Next without a home city: no "London", no flight time, one link to set it', async () => {
+    await step('Bucket list without a home city: no "London", no flight time, one link to set it', async () => {
       const t = await page.innerText('body'); assert.ok(!/London/.test(t) && !/Flight from|about \d+h/.test(t), 'a home city or a flight time is shown');
       assert.ok(await page.locator('#ml-home a').isVisible()); assert.strictEqual(await page.textContent('#ml-home a'), 'Set your home city'); assert.strictEqual(await page.getAttribute('#ml-home a', 'href'), 'profile/');
     });
-    await step('Next, By month: the month map', async () => { await page.click('#next-tabs a[data-tab="month"]'); await page.waitForTimeout(500); assert.match(page.url(), /#month$/); assert.ok(await page.locator('#map').isVisible()); assert.ok(await page.locator('#mylist').isHidden()); });
-    let deck;
-    await step('Next, Swipe: Want adds one entry without the owner\'s note; Not for me adds nothing; Undo takes an answer back', async () => {
-      await page.click('#next-tabs a[data-tab="swipe"]'); await page.waitForSelector('#swipe .tc-swipe-card'); await page.waitForTimeout(400);
-      deck = await page.evaluate(H.inPage.deck); const k = deck[0].key, n0 = (await mine()).bucket.length;
-      assert.strictEqual(await page.textContent('#swipe .tc-swipe-title'), deck[0].text); assert.match(await page.textContent('#swipe .tc-swipe-who'), /On Bea’s bucket list/);
-      await page.click('#swipe .tc-swipe-yes'); await page.waitForTimeout(800);
-      let r = await mine(), added = r.bucket[r.bucket.length - 1];
-      assert.strictEqual(r.bucket.length, n0 + 1); assert.strictEqual(added.text, deck[0].text); assert.ok(!('note' in added) && !JSON.stringify(r.bucket).includes('SECRET'), 'the owner\'s note was copied'); assert.strictEqual(r.swipes[k], 'y');
-      await page.click('#swipe [data-undo]'); await page.waitForTimeout(800);
-      r = await mine(); assert.strictEqual(r.bucket.length, n0); assert.ok(!(k in (r.swipes || {}))); assert.strictEqual(await page.textContent('#swipe .tc-swipe-title'), deck[0].text);
-      await page.click('#swipe .tc-swipe-no'); await page.waitForTimeout(800);
-      r = await mine(); assert.strictEqual(r.swipes[k], 'n'); assert.strictEqual(r.bucket.length, n0);
+    await step('Old addresses (#month, #swipe, #when) open the Bucket list; nothing is left of By month or the swipe', async () => {
+      for (const h of ['#month', '#swipe', '#when']) {
+        await page.goto(base + h); await page.waitForFunction(x => location.hash === x, h); await page.waitForTimeout(300);
+        assert.ok(await page.locator('#mylist').isVisible(), h); assert.ok(await page.locator('#app').isHidden(), h); assert.strictEqual(await text(page, '#next-tabs [aria-current="page"]'), 'Bucket list');
+      }
+      assert.strictEqual(await page.locator('#swipe, .tc-swipe-card, #next-tabs a[data-tab="swipe"], #next-tabs a[data-tab="month"]').count(), 0);
+      await page.goto(base + '#map'); await page.waitForFunction(() => location.hash === '#map'); await page.waitForTimeout(300);
     });
-    await step('Next, Swipe: an answered card does not come back after a reload; markup in a title is text', async () => {
-      await page.reload(); await page.waitForSelector('#swipe .tc-swipe-title'); await page.waitForTimeout(400);
-      let t = await page.textContent('#swipe .tc-swipe-title'); assert.notStrictEqual(t, deck[0].text); assert.ok(deck.slice(1).some(c => c.text === t));
-      for (let i = 0; i < 6 && !t.includes('<img'); i++) { await page.click('#swipe .tc-swipe-no'); await page.waitForTimeout(800); t = await page.locator('#swipe .tc-swipe-title').count() ? await page.textContent('#swipe .tc-swipe-title') : ''; }
-      assert.strictEqual(t, '<img src=x onerror=alert(2)>'); assert.strictEqual(await page.locator('#swipe img').count(), 0);
+    await step('Shared with you: "Add to my list" copies one entry without the other person\'s note; a title with markup is text', async () => {
+      assert.strictEqual(await page.locator('#ml-shared section.mlshare').count(), 1); assert.match(await text(page, '#ml-shared .mlshname'), /^Bea/);
+      assert.strictEqual(await page.locator('#ml-shared img').count(), 0); assert.ok((await page.textContent('#ml-shared')).includes('<img src=x onerror=alert(2)>'));
+      const n0 = (await mine()).bucket.length; await page.click('#ml-shared [data-copy="b1"]'); await page.waitForTimeout(800);
+      const r = await mine(), added = r.bucket[r.bucket.length - 1];
+      assert.strictEqual(r.bucket.length, n0 + 1); assert.strictEqual(added.text, 'Japan in cherry blossom'); assert.deepStrictEqual(added.both, ['Bea']); assert.ok(!('note' in added) && !JSON.stringify(r.bucket).includes('SECRET'), 'the other person\'s note was copied');
+      assert.match(await page.textContent('#ml-shmsg'), /Added to your list/); assert.strictEqual(await page.locator('#ml-shared [data-copy="b1"]').count(), 0);
+      assert.strictEqual(await page.locator('#ml-shared .mlhave').count(), 2);                          // "On your list": this one, and Rome, which Owner had already
+      assert.strictEqual((await rowOf(page, 'u-b')).bucket.length, 4);                                // the other person's list is untouched
     });
-    await step('Next with a home city: "Flight from London", and no link to set it', async () => {
+    await step('Bucket list: "Plan this trip" hands the entry to the guide', async () => {
+      assert.match(await page.getAttribute('#ml-list a[data-plan="a1"]', 'href'), /guide\/\?/);
+      await page.evaluate(() => document.addEventListener('click', e => { if (e.target.closest('a[data-plan]')) e.preventDefault(); }));   // stay on the page, to read what was written
+      await page.click('#ml-list a[data-plan="a1"]'); await page.waitForTimeout(200);
+      const nt = JSON.parse(await page.evaluate(() => sessionStorage.getItem('tc-newtrip'))); assert.ok(nt); assert.strictEqual(nt.id, 'a1');
+    });
+    await step('Bucket list with a home city: "Flight from London", and no link to set it', async () => {
       await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('fake-db')); d.user_data.find(r => r.user_id === 'u-admin').settings = { home: 'LHR', home_name: 'London', home_lat: 51.4706, home_lon: -0.4619 }; localStorage.setItem('fake-db', JSON.stringify(d)); });   // as the profile page saves it
-      await page.goto(base + '#map'); await page.reload(); await page.waitForSelector('#ml-list section[data-group]'); await page.waitForTimeout(900);
+      await page.reload(); await page.waitForSelector('#ml-list > li[data-id]'); await page.waitForTimeout(900);                      // the address is still #map
       const t = await page.textContent('#ml-list'); assert.match(t, /Flight from London/); assert.match(t, /about \d+h/); assert.ok(await page.locator('#ml-home').isHidden());
     });
-    await step('Next, Swipe on a database without the 4.0 update: it says so', async () => {
-      await page.evaluate(() => {                                           // the stand-in answers as a database without the column user_data.swipes
-        const sb = window.TCPlan.sb(), from = sb.from.bind(sb);
-        sb.from = t => { const q = from(t); if (t === 'user_data') { const sel = q.select.bind(q); q.select = c => c === 'swipes' ? { maybeSingle: () => Promise.resolve({ data: null, error: { code: '42703', message: 'column user_data.swipes does not exist' } }) } : sel(c); } return q; };
-      });
-      await page.click('#next-tabs a[data-tab="swipe"]'); await page.waitForTimeout(1200);
-      assert.match(await page.textContent('#swipe'), /needs the 4\.0 update/); assert.strictEqual(await page.locator('#swipe .tc-swipe-card').count(), 0);
+    assert.deepStrictEqual(o.errors, [], 'Bucket list, signed in: page errors'); await o.ctx.close();
+
+    o = await H.open(browser, base, { init: world({ as: 'u-admin', fr: ['b', 'c'] }) }); page = o.page;   // two friends: Bea lets friends see her bucket list, Cy does not
+    await page.goto(base + '#map'); await page.waitForSelector('#ml-shared section.mlshare'); await page.waitForTimeout(600);
+    await step('Shared with you: a friend who shares is there, without notes; a friend who does not share is not', async () => {
+      assert.strictEqual(await page.locator('#ml-shared section.mlshare').count(), 1); assert.match(await text(page, '#ml-shared .mlshname'), /^Bea\s*A friend$/);
+      assert.strictEqual(await page.locator('#ml-shared [data-copy]').count(), 3); assert.strictEqual(await page.locator('#ml-shared [data-v="i"]').count(), 0);   // Rome is on Owner's list already
+      const html = await page.content(); assert.ok(!html.includes('SECRET-NOTE'), 'a note of the friend is in the page'); assert.ok(!html.includes('CY-PRIVATE'), 'the list of a friend who does not share is in the page');
     });
-    assert.deepStrictEqual(o.errors, [], 'Next, signed in: page errors'); await o.ctx.close();
+    assert.deepStrictEqual(o.errors, [], 'Bucket list, friends: page errors'); await o.ctx.close();
+
 
     o = await H.open(browser, base, { init: world({ as: 'u-c' }) }); page = o.page;                       // Cy: no link from the admin
     await page.goto(base + '#map'); await page.waitForSelector('#next-tabs a'); await page.waitForTimeout(900);
-    await step('A person outside the admin\'s circle: no fourth sub-tab; #routes opens the bucket list; no planner rows, no price', async () => {
-      assert.deepStrictEqual(await texts(page, '#next-tabs a'), ['When to go', 'Swipe', 'By month']);
+    await step('A person outside the admin\'s circle: one sub-tab; #routes opens the bucket list; no planner rows, no price', async () => {
+      assert.deepStrictEqual(await texts(page, '#next-tabs a'), ['Bucket list']); assert.strictEqual(await text(page, '#ml-shared .mlquiet a[href="profile/#friends"]'), 'Invite a friend');   // nothing is shared with Cy
       await page.goto(base + '#routes'); await page.waitForTimeout(800);
       assert.ok(await page.locator('#mylist').isVisible()); assert.ok(await page.locator('#view-routes').isHidden()); assert.strictEqual(await page.locator('#list > li').count(), 0);
       assert.ok(!/£|Price not set|Taxes|tax \+/.test(await page.innerText('body')), 'a price or a tax is on the page');
@@ -334,24 +348,23 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     o = await H.open(browser, base, { init: world({ as: 'u-b', circle: true }) }); page = o.page;         // Bea opened the admin's wishlist link
     await page.goto(base + '#map'); await page.waitForSelector('#next-tabs a'); await page.waitForTimeout(900);
     await step('A person in the admin\'s circle: a Places sub-tab, with cards and no price', async () => {
-      assert.deepStrictEqual(await texts(page, '#next-tabs a'), ['When to go', 'Swipe', 'By month', 'Places']);
-      await page.click('#next-tabs a[data-tab="routes"]'); await page.waitForTimeout(900);
+      assert.deepStrictEqual(await texts(page, '#next-tabs a'), ['Bucket list', 'Places']);
+      await page.click('#next-tabs a[data-tab="routes"]'); await page.waitForSelector('#view-routes', { state: 'visible' }); await page.waitForTimeout(900);
       assert.ok(await page.locator('#list > li.pcard').count() > 50); assert.strictEqual(await page.locator('#list > li:not(.pcard)').count(), 0); assert.ok(!/£/.test(await page.innerText('#view-routes')));
     });
     assert.deepStrictEqual(o.errors, [], 'In the circle: page errors'); await o.ctx.close();
 
-    // ================= 4.0: Been, the profile =================
+    // ================= 4.0: My profile =================
     o = await H.open(browser, base, { init: world({ as: 'u-admin', obj: true, home: true }) }); page = o.page;
     await page.goto(base + 'profile/'); await page.waitForSelector('#totals b[data-n]'); await page.waitForTimeout(900);
     const objs = async () => (await rowOf(page, 'u-admin')).objectives || [];
-    let nextId;
-    await step('Profile: Been is current; totals, the objective bar and Next up are what TCLib works out', async () => {
-      assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'Been'); assert.deepStrictEqual(await texts(page, '#subtabs a'), ['Profile', 'Flight log', 'Friends']);
-      const p = await page.evaluate(H.inPage.profile, 'u-admin'); nextId = p.next.want;
+    await step('Profile: My profile is current; four tabs; totals and the objective bar are what TCLib works out; milestones; no "Next up"', async () => {
+      assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'My profile'); assert.deepStrictEqual(await texts(page, '#subtabs a'), ['Profile', 'Flight log', 'Countries', 'Friends']); assert.strictEqual(await text(page, '#subtabs [aria-current="page"]'), 'Profile');
+      const p = await page.evaluate(H.inPage.profile, 'u-admin');
       assert.strictEqual(p.totals.shown.length, 3); assert.deepStrictEqual(p.totals.shown, p.totals.want); assert.strictEqual(p.totals.want[0], 5);
       assert.ok(p.objective, 'no objective bar'); assert.deepStrictEqual(p.objective.shown, p.objective.want);             // [--p, "5 of 40"]
-      assert.ok(p.next.want); assert.strictEqual(p.next.shown, p.next.want);
-      assert.match(await page.textContent('#nuFlight'), /^about \d+h/);                                                  // a home city is set: the time is labelled "about"
+      assert.deepStrictEqual(await page.locator('#milestones [data-ms]').evaluateAll(l => l.map(e => e.getAttribute('data-ms'))), ['longest', 'first', 'route', 'far', 'year']);   // a home city is set: "Furthest from home" is one of them
+      assert.strictEqual(await page.locator('#nextup, #nuFlight, #planBtn').count(), 0); assert.strictEqual(await page.evaluate(() => window.TCProfile.summary().next), null);
     });
     await step('Profile: four stamps on the page, one per visited country behind "See all"', async () => {
       assert.strictEqual(await page.locator('#stamps .tc-stamp').count(), 4); await page.click('#stampsAll'); await page.waitForTimeout(300);
@@ -369,12 +382,6 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
       await page.selectOption('#oType', 'countries'); await page.fill('#oTarget', '60'); await page.selectOption('#oMonth', '06'); await page.fill('#oYear', '2035'); await page.click('#oSave'); await page.waitForTimeout(500);
       assert.strictEqual((await objs()).length, 5); assert.strictEqual(await page.locator('#oForm').count(), 0); assert.match(await page.textContent('#oFull'), /five objectives, the most/);
       await page.keyboard.press('Escape'); await page.waitForTimeout(300); assert.ok(await page.locator('#modal').isHidden());
-    });
-    await step('Profile: "Plan this trip" hands the entry to the guide', async () => {
-      assert.match(await page.getAttribute('#planBtn', 'href'), /guide\/\?/);
-      await page.evaluate(() => document.getElementById('planBtn').addEventListener('click', e => e.preventDefault()));   // stay on the page, to read what was written
-      await page.click('#planBtn'); await page.waitForTimeout(200);
-      const nt = JSON.parse(await page.evaluate(() => sessionStorage.getItem('tc-newtrip'))); assert.ok(nt); assert.strictEqual(nt.id, nextId);
     });
     await step('Share: a 1080 by 1920 picture made on the device, with the name only when ticked; Escape closes', async () => {
       let asked = 0; const count = r => { if (/^https?:/.test(r.url())) asked++; }; page.on('request', count);
@@ -397,10 +404,10 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
     assert.deepStrictEqual(o.errors, [], 'Profile: page errors'); await o.ctx.close();
 
     o = await H.open(browser, base, { init: world({ as: 'u-admin', name: '<b>x</b>' }) }); page = o.page;
-    await page.goto(base + 'profile/'); await page.waitForSelector('#nextup[data-entry]'); await page.waitForTimeout(600);
-    await step('Profile: a name with markup is text; without a home city there is no flight time', async () => {
+    await page.goto(base + 'profile/'); await page.waitForSelector('#totals b[data-n]'); await page.waitForTimeout(600);
+    await step('Profile: a name with markup is text; without a home city no milestone is measured from home', async () => {
       assert.strictEqual(await page.textContent('#who'), '<b>x</b>'); assert.strictEqual(await page.locator('#who b').count(), 0);
-      assert.strictEqual(await page.locator('#nuFlight').count(), 0); assert.ok(!/about\s+\d/i.test(await page.innerText('body')));
+      assert.strictEqual(await page.locator('#milestones [data-ms]').count(), 4); assert.strictEqual(await page.locator('#milestones [data-ms="far"]').count(), 0);
     });
     assert.deepStrictEqual(o.errors, [], 'Profile, markup name: page errors'); await o.ctx.close();
     o = await H.open(browser, base, { init: world({ as: 'u-n' }) }); page = o.page;                       // Nell has nothing yet
@@ -417,6 +424,26 @@ const signIn = async (page, email, pass) => { await page.fill('#accEmail', email
       assert.strictEqual(await page.locator('#totals, #who').count(), 0); assert.ok(!/Owner|Patagonia|example\.com/.test(await page.textContent('body')));
     });
     assert.deepStrictEqual(o.errors, [], 'Profile, signed out: page errors'); await o.ctx.close();
+
+    // ================= 4.0.1: the flight log (Log and Stats) and Countries, tabs of My profile =================
+    o = await H.open(browser, base, { init: world({ as: 'u-admin', home: true }) }); page = o.page;
+    await page.goto(base + 'flights/#countries'); await page.waitForSelector('#ccFigures', { state: 'visible' }); await page.waitForTimeout(600);
+    await step('Countries: a tab of My profile, at flights/#countries', async () => {
+      assert.strictEqual(await text(page, 'nav.tc-tabbar [aria-current="page"]'), 'My profile'); assert.deepStrictEqual(await texts(page, '#beenTabs a'), ['Profile', 'Flight log', 'Countries', 'Friends']); assert.strictEqual(await text(page, '#beenTabs [aria-current="page"]'), 'Countries');
+      assert.ok(await page.locator('#tabs').isHidden()); assert.strictEqual(await page.locator('#flist').count(), 0);
+    });
+    await step('Flight log: Log and Stats, and nothing else', async () => {
+      await page.click('#beenTabs a[data-tab="flights"]'); await page.waitForSelector('#flist', { state: 'visible' });   // the view changes on the address change, a moment after the click
+      assert.strictEqual(await text(page, '#beenTabs [aria-current="page"]'), 'Flight log'); assert.deepStrictEqual(await texts(page, '#tabs a'), ['Log', 'Stats']); assert.strictEqual(await text(page, '#tabs [aria-current="page"]'), 'Log'); assert.strictEqual(await page.locator('#ccFigures').count(), 0);
+      await page.click('#tabs a[data-v="stats"]'); await page.waitForSelector('#stTotals', { state: 'visible' }); assert.strictEqual(await text(page, '#tabs [aria-current="page"]'), 'Stats'); assert.strictEqual(await page.locator('#flist').count(), 0);
+    });
+    await step('Flight log: the old addresses (#map, #milestones, #complete) open the Log', async () => {
+      for (const h of ['#map', '#milestones', '#complete']) {                                           // each time from Stats, so the Log has to be drawn again
+        await page.goto(base + 'flights/' + h); await page.waitForSelector('#flist', { state: 'visible' }); assert.strictEqual(await text(page, '#tabs [aria-current="page"]'), 'Log');
+        await page.click('#tabs a[data-v="stats"]'); await page.waitForSelector('#stTotals', { state: 'visible' });
+      }
+    });
+    assert.deepStrictEqual(o.errors, [], 'Flight log and Countries: page errors'); await o.ctx.close();
 
     // ================= 4.0: friends =================
     o = await H.open(browser, base, { init: world({ as: 'u-admin', fr: ['b', 'c', 'x', 'n'], home: true, obj: true }) }); page = o.page;
