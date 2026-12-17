@@ -1,0 +1,466 @@
+/* Travel Companion 4.0: the shared look (Been, Next, Plan). Loaded by every page after its own styles.
+   --tc-accent is the one accent of the 4.0 pieces on every page, whatever a page uses as its own --accent. */
+:root{--tc-accent:#B33A2A}
+:root[data-theme="dark"]{--tc-accent:#E2604F}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{--tc-accent:#E2604F}}
+
+/* ======================= 4.0 shared components =======================
+   The base of the 4.0 look: a departure board and a boarding pass. Every class starts with tc- so it cannot
+   clash with the older ones above. Colours come from the tokens only, so each piece works in light, dark and
+   "Same as device". Nothing here is smaller than 11 px. Every element's normal style is its finished look:
+   the animations at the end only play on top of it, and are off with "reduce motion".
+   Icons are inline SVG line drawings supplied by the page: <svg class="tc-ico" viewBox="0 0 24 24" aria-hidden="true">.
+   Values that come from data (a bar's fill, a stamp's turn) are custom properties set from script with
+   element.style.setProperty('--p', 62) or ('--tilt', -5): plain numbers, no unit. */
+.tc-ico{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* tc-band: the navy band with rounded bottom corners, for a header and the globe. First thing inside .wrap
+   (it reaches the screen edges on a phone). Put tc-totals right after it: that card climbs 32 px onto the band.
+   <header class="tc-band">
+     <nav class="tc-topnav">...</nav>                                   (optional, see tc-topnav)
+     <div class="tc-band-head">
+       <span class="tc-avatar">AL</span>
+       <div><h1 class="tc-band-name">Al Example</h1><p class="tc-band-sub">Home <b>LHR</b></p></div>
+     </div>
+     <svg class="tc-globe" viewBox="0 0 200 200">...</svg>               (optional; the globe or any picture)
+   </header> */
+.tc-band{background:var(--navy);color:var(--navy-ink);border-radius:0 0 28px 28px;border-bottom:1px solid var(--globe-line);margin:0 -16px;padding:16px 16px 48px}
+.tc-band-head{display:flex;align-items:center;gap:12px;min-width:0}
+.tc-band-head>div{min-width:0}
+.tc-avatar{flex:none;width:56px;height:56px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--globe);border:1px solid var(--globe-line);color:var(--navy-ink);font:600 22px/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.tc-band-name{margin:0;font:600 26px/1.1 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--navy-ink);overflow-wrap:anywhere}
+.tc-band-sub{margin:2px 0 0;font:400 13px/1.4 var(--body);color:var(--navy-muted)}
+.tc-band-sub b{font:600 13px/1.4 var(--mono);color:var(--navy-ink);letter-spacing:.04em}
+.tc-band a{color:var(--navy-ink)}
+/* The globe's place in the band, and the three colours a drawing on navy uses. */
+.tc-globe{display:block;width:100%;max-width:320px;height:auto;margin:12px auto 0}
+.tc-globe-disc{fill:var(--globe);stroke:var(--globe-line);stroke-width:1}
+.tc-globe-line{fill:none;stroke:var(--globe-line);stroke-width:1}
+.tc-arc{fill:none;stroke:var(--signal);stroke-width:1.8;stroke-linecap:round}
+
+/* tc-totals: a card of three large totals, right after tc-band. Add "main" to the one in the accent colour.
+   <div class="tc-totals">
+     <div class="main"><b>23</b><span>Countries</span></div>
+     <div><b>4</b><span>Continents</span></div>
+     <div><b>61</b><span>Flights</span></div>
+   </div> */
+.tc-totals{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:-32px 0 16px;padding:14px 4px;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.tc-totals>div{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:0 4px;text-align:center}
+.tc-totals>div+div{border-left:1px solid var(--line)}
+.tc-totals b{font:600 33px/1.05 var(--mono);color:var(--fg);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.tc-totals .main b{color:var(--tc-accent)}
+.tc-totals span{font:500 11.5px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* tc-card: a white card, hairline, no shadow.   <section class="tc-card">...</section>
+   tc-h: a section title.                         <h2 class="tc-h">Objectives</h2> */
+.tc-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 16px;box-shadow:none}
+.tc-card>:first-child{margin-top:0}
+.tc-card>:last-child{margin-bottom:0}
+.tc-h{margin:20px 0 10px;font:600 20px/1.2 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--fg)}
+
+/* tc-bar: a progress bar. The fill is the inner <i>; its width is --p, a number from 0 to 100, set on the bar
+   from script: bar.style.setProperty('--p', 62). "tc-bar alt" fills in the second colour.
+   <div class="tc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="..."><i></i></div>
+   tc-obj: one objective, a label and a figure above its bar.
+   <div class="tc-obj"><p class="tc-obj-top"><span>Visit 30 countries</span><b>23 / 30</b></p><div class="tc-bar">...</div></div> */
+.tc-bar{--p:0;display:block;height:6px;border-radius:999px;background:var(--chip);overflow:hidden}
+.tc-bar>i{display:block;height:100%;width:calc(var(--p) * 1%);max-width:100%;border-radius:999px;background:var(--tc-accent)}
+.tc-bar.alt>i{background:var(--link)}
+.tc-obj+.tc-obj{margin-top:14px}
+.tc-obj-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 6px;font:400 15px/1.35 var(--body);color:var(--fg)}
+.tc-obj-top b{flex:none;font:600 13px/1.35 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* tc-stamp: a passport stamp, ink not a medal. --tilt is its turn in degrees (a number from -8 to 8, fixed
+   per country: TCLib.stampAngle), set from script: el.style.setProperty('--tilt', -5).
+   "alt" inks it in the second colour; "off" is a badge not yet earned; "land" plays the landing once.
+   <span class="tc-stamp"><b>JPN</b><small>2024</small></span>
+   tc-stamps: a wrapping row of them.   <div class="tc-stamps">...</div> */
+.tc-stamp{--tilt:0;--tc-ink:var(--tc-accent);position:relative;flex:none;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:76px;height:76px;border-radius:50%;border:2px solid var(--tc-ink);border-color:color-mix(in srgb,var(--tc-ink) 78%,transparent);color:var(--tc-ink);transform:rotate(calc(var(--tilt) * 1deg))}
+.tc-stamp::before{content:"";position:absolute;inset:4px;border-radius:50%;border:1px dashed var(--tc-ink);opacity:.6;pointer-events:none}
+.tc-stamp b{font:600 18px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.tc-stamp small{font:500 11px/1 var(--mono);letter-spacing:.04em}
+.tc-stamp.alt{--tc-ink:var(--link)}
+.tc-stamp.off{--tc-ink:var(--muted);border-style:dashed;border-color:var(--line)}
+.tc-stamp.off::before{border-color:var(--line);opacity:1}
+.tc-stamps{display:flex;flex-wrap:wrap;gap:8px 6px}
+
+/* tc-pass: the boarding-pass card. Navy; two large codes joined by a dashed line and a plane; a dashed tear
+   line; the detail; one amber button.
+   <article class="tc-pass">
+     <p class="tc-pass-top">Next trip</p>
+     <div class="tc-pass-route">
+       <div><b>LHR</b><span>London</span></div>
+       <div class="tc-pass-line"><svg class="tc-ico" viewBox="0 0 24 24" aria-hidden="true">...plane...</svg></div>
+       <div><b>NRT</b><span>Tokyo</span></div>
+     </div>
+     <div class="tc-pass-tear"></div>
+     <dl class="tc-pass-detail"><div><dt>Leaves</dt><dd>12 Mar</dd></div> ... up to three ... </dl>
+     <a class="tc-pass-btn" href="...">Open the guide</a>          (or a <button type="button">)
+   </article> */
+.tc-pass{position:relative;background:var(--navy);color:var(--navy-ink);border:1px solid var(--globe-line);border-radius:16px;padding:16px;margin:0 0 16px;overflow:hidden}
+.tc-pass-top{margin:0 0 10px;font:500 12px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--navy-muted)}
+.tc-pass-route{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;align-items:center;gap:10px}
+.tc-pass-route>div:not(.tc-pass-line){display:flex;flex-direction:column;gap:2px;min-width:0}
+.tc-pass-route>div:last-child{text-align:right;align-items:flex-end}
+.tc-pass-route b{font:600 33px/1 var(--mono);letter-spacing:.02em;color:var(--navy-ink)}
+.tc-pass-route span{font:400 13px/1.3 var(--body);color:var(--navy-muted)}
+.tc-pass-line{position:relative;display:flex;align-items:center;justify-content:center;align-self:start;height:33px;color:var(--signal)}
+.tc-pass-line::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed var(--navy-muted);opacity:.6}
+.tc-pass-line .tc-ico{position:relative;background:var(--navy);padding:0 6px;width:36px;box-sizing:border-box}
+.tc-pass-tear{position:relative;height:0;margin:16px -16px;border-top:1.5px dashed var(--navy-muted)}
+.tc-pass-tear::before,.tc-pass-tear::after{content:"";position:absolute;top:-10px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:1px solid var(--globe-line)}
+.tc-pass-tear::before{left:-10px}
+.tc-pass-tear::after{right:-10px}
+.tc-pass-detail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.tc-pass-detail>div{min-width:0}
+.tc-pass-detail dt{font:500 11px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--navy-muted)}
+.tc-pass-detail dd{margin:2px 0 0;font:500 15px/1.3 var(--mono);color:var(--navy-ink);overflow-wrap:anywhere}
+.tc-pass-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:10px 16px;border:0;border-radius:12px;background:var(--signal);color:var(--signal-ink);font:600 16px/1.2 var(--body);text-decoration:none;cursor:pointer}
+.tc-pass-btn:hover{filter:brightness(1.06)}
+.tc-pass-btn:focus-visible,.tc-band a:focus-visible,.tc-band button:focus-visible{outline:2px solid var(--navy-ink);outline-offset:2px}
+
+/* tc-tabbar: the bar at the bottom of a phone. Three or four items, icon above label; the current page has
+   aria-current="page". Hidden from 760 px up, where tc-topnav shows the same items in the band.
+   Give <body> the class "has-tc-tabbar" so the page's last lines clear the bar.
+   <nav class="tc-tabbar" aria-label="Sections">
+     <a href="..." aria-current="page"><svg class="tc-ico" viewBox="0 0 24 24" aria-hidden="true">...</svg><span>Been</span></a>
+     <a href="..."><svg class="tc-ico" ...>...</svg><span>Next</span></a>
+     <a href="..."><svg class="tc-ico" ...>...</svg><span>Plan</span></a>
+   </nav>
+   tc-topnav: the same <a> items, inside tc-band, on wide screens.
+   <nav class="tc-topnav" aria-label="Sections"> ...the same <a> items... </nav> */
+.tc-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:15;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);box-sizing:content-box;height:72px;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:var(--card);border-top:1px solid var(--line)}
+.tc-tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:6px 2px;color:var(--muted);text-decoration:none;font:500 12px/1.2 var(--body);-webkit-tap-highlight-color:transparent}
+.tc-tabbar a[aria-current="page"]{color:var(--tc-accent);font-weight:600}
+.tc-tabbar a:hover{color:var(--fg)}
+.tc-tabbar a[aria-current="page"]:hover{color:var(--tc-accent)}
+.tc-tabbar a:focus-visible{outline:2px solid var(--fg);outline-offset:-4px;border-radius:12px}
+body.has-tc-tabbar .wrap{padding-bottom:calc(72px + 24px + env(safe-area-inset-bottom,0px))}
+.tc-topnav{display:none}
+@media (min-width:760px){
+  .tc-tabbar{display:none}
+  body.has-tc-tabbar .wrap{padding-bottom:90px}
+  .tc-topnav{display:flex;flex-wrap:wrap;gap:4px;margin:-4px 0 14px}
+  .tc-topnav a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-bottom:3px solid transparent;color:var(--navy-muted);text-decoration:none;font:500 15px/1.2 var(--body)}
+  .tc-topnav a .tc-ico{width:20px;height:20px}
+  .tc-topnav a:hover{color:var(--navy-ink)}
+  .tc-topnav a[aria-current="page"]{color:var(--navy-ink);border-bottom-color:var(--signal)}
+}
+
+/* tc-swipe: one card at a time and two large buttons. The buttons are real <button>s, so Tab, Enter and
+   Space work; the page may also listen for the arrow keys.
+   <section class="tc-swipe" aria-label="...">
+     <article class="tc-swipe-card">
+       <p class="tc-swipe-kicker">Good in March</p>
+       <h3 class="tc-swipe-title">Kyoto</h3>
+       <p class="tc-swipe-text">Temples, gardens and tea houses.</p>
+     </article>
+     <div class="tc-swipe-btns">
+       <button type="button" class="tc-swipe-no">Not for me</button>
+       <button type="button" class="tc-swipe-yes">Want</button>
+     </div>
+     <p class="tc-swipe-count">3 of 12</p>                                (optional)
+   </section> */
+.tc-swipe{display:flex;flex-direction:column;gap:12px;max-width:440px;margin:0 auto 16px}
+.tc-swipe-card{display:flex;flex-direction:column;justify-content:flex-end;min-height:220px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.tc-swipe-kicker{margin:0 0 6px;font:500 12px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--link)}
+.tc-swipe-title{margin:0;font:600 30px/1.05 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--fg);overflow-wrap:anywhere}
+.tc-swipe-text{margin:8px 0 0;font:400 15px/1.5 var(--body);color:var(--muted)}
+.tc-swipe-btns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tc-swipe-btns button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 16px/1.2 var(--body);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tc-swipe-btns .tc-swipe-yes{background:var(--tc-accent);border-color:var(--tc-accent);color:var(--card)}
+.tc-swipe-btns .tc-swipe-no:hover{border-color:var(--fg)}
+.tc-swipe-btns .tc-swipe-yes:hover{filter:brightness(1.06)}
+.tc-swipe-btns button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.tc-swipe-btns button:disabled{opacity:.5;cursor:default}
+.tc-swipe-count{margin:0;text-align:center;font:500 12px/1.3 var(--mono);color:var(--muted)}
+
+/* Motion: each plays once, on top of the finished look, and not at all with "reduce motion".
+   An arc draws itself: <path class="tc-arc draw" pathLength="1" d="...">   (pathLength="1" is needed)
+   A new stamp lands:    add "land" to a tc-stamp.
+   Totals count up in script; the number in the page is always the final one when script or motion is off. */
+@keyframes tc-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes tc-land{from{opacity:0;transform:rotate(calc(var(--tilt) * 1deg - 14deg)) scale(1.7)}60%{opacity:1;transform:rotate(calc(var(--tilt) * 1deg)) scale(.94)}to{opacity:1;transform:rotate(calc(var(--tilt) * 1deg)) scale(1)}}
+.tc-arc.draw{stroke-dasharray:1;stroke-dashoffset:0;animation:tc-draw 1.1s ease-out 1 backwards}
+.tc-stamp.land{animation:tc-land .5s cubic-bezier(.2,.8,.3,1) 1 backwards}
+@media (prefers-reduced-motion:reduce){
+  .tc-arc.draw,.tc-stamp.land{animation:none}
+  .tc-pass-btn:hover,.tc-swipe-btns .tc-swipe-yes:hover{filter:none}
+}
+
+/* ======================= added with the profile page (phase 5) ======================= */
+
+/* tc-subtabs: the tabs inside one section (Been: Profile, Flight log, Friends), drawn by TCNav.subtabs() in nav.js.
+   They are links, so the open one has aria-current="page". Works on a page and inside tc-band (navy).
+   <nav class="tabs tc-subtabs" aria-label="In this section">
+     <a class="tab" href="./" aria-current="page">Profile</a><a class="tab" href="../flights/">Flight log</a>
+   </nav> */
+.tabs.tc-subtabs{position:static;z-index:auto;background:none;flex-wrap:wrap;overflow:visible;gap:6px;padding:0;margin:0 0 14px}
+.tc-subtabs .tab{flex:0 1 auto;justify-content:center;align-items:center;box-sizing:border-box;min-height:44px;padding:9px 16px;text-decoration:none}
+.tc-subtabs .tab[aria-current="page"]{background:var(--tc-accent);border-color:var(--tc-accent);color:var(--card)}
+.tc-band .tc-subtabs .tab{background:transparent;border-color:var(--globe-line);color:var(--navy-muted)}
+.tc-band .tc-subtabs .tab:hover{color:var(--navy-ink)}
+.tc-band .tc-subtabs .tab[aria-current="page"]{background:var(--navy-ink);border-color:var(--navy-ink);color:var(--navy)}
+.tc-band .tc-subtabs .tab:focus-visible{outline:2px solid var(--navy-ink);outline-offset:2px}
+
+/* tc-tabbar-wide: set by nav.js on the bottom bar when a page has no navy band or header to hold tc-topnav:
+   the bar then stays at the bottom on wide screens too.   <nav class="tc-tabbar tc-tabbar-wide">...</nav> */
+@media (min-width:760px){.tc-tabbar.tc-tabbar-wide{display:grid}}
+
+/* tc-band-btn: a quiet button on the navy band, pushed to the right of tc-band-head.
+   <button type="button" class="tc-band-btn"><svg class="tc-ico" ...>...</svg>Share</button>
+   tc-band-link: a text button in the band's sub-line.   <button type="button" class="tc-band-link">Set your home city</button>
+   A globe drawn on a <canvas class="tc-globe"> is square, turns with a sideways drag (the page still scrolls up and
+   down) and shows its focus ring when reached with the keyboard. */
+.tc-band-btn{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border:1px solid var(--globe-line);border-radius:12px;background:var(--globe);color:var(--navy-ink);font:500 14px/1.2 var(--body);cursor:pointer}
+.tc-band-btn .tc-ico{width:18px;height:18px}
+.tc-band-btn:hover{border-color:var(--navy-muted)}
+.tc-band-link{border:0;background:none;padding:0;min-height:44px;color:var(--navy-ink);font:500 13px/1.4 var(--body);text-decoration:underline;cursor:pointer}
+canvas.tc-globe{aspect-ratio:1;touch-action:pan-y;cursor:grab}
+canvas.tc-globe:focus-visible{outline:2px solid var(--navy-ink);outline-offset:4px;border-radius:50%}
+
+/* tc-h-row: a section title with one quiet button at its right.
+   <div class="tc-h-row"><h2 class="tc-h">Stamps</h2><button type="button" class="tc-textbtn">See all</button></div>
+   tc-textbtn: a text button (or link) for a less-used action; 44 px tall to tap. */
+.tc-h-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 10px}
+.tc-h-row .tc-h{margin:0}
+.tc-textbtn{display:inline-flex;align-items:center;border:0;background:none;min-height:44px;padding:0 4px;color:var(--link);font:500 14px/1.2 var(--body);text-decoration:underline;cursor:pointer}
+.tc-textbtn:focus-visible{outline:2px solid var(--fg);outline-offset:2px;border-radius:6px}
+
+/* tc-badge: a badge under "See all": a stamp with its name below. An earned one is a tc-stamp; one not yet earned
+   is "tc-stamp off" and says how far along it is.
+   <div class="tc-badges">
+     <figure class="tc-badge"><span class="tc-stamp alt"><b>EU</b></span><figcaption>Europe</figcaption></figure>
+     <figure class="tc-badge off"><span class="tc-stamp off"><b>10</b><small>countries</small></span><figcaption>10 countries<small>2 of 10</small></figcaption></figure>
+   </div> */
+.tc-badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:14px 8px}
+.tc-badge{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
+.tc-badge figcaption{font:500 13px/1.3 var(--body);color:var(--fg);overflow-wrap:anywhere}
+.tc-badge figcaption small{display:block;font:400 12px/1.3 var(--body);color:var(--muted)}
+.tc-badge.off figcaption{color:var(--muted)}
+
+/* tc-tapmap: the tap-the-map start, built by TCTapMap.mount() in tapmap.js: a count, buttons that choose the part
+   of the world shown, the map (SVG, one <path> per country), a search box and a list of tick boxes.
+   <div class="tc-tapmap">
+     <p class="tc-tapmap-count" role="status"><b>3</b> countries · <b>2</b> continents</p>
+     <div class="tc-tapmap-zoom" role="group"><button type="button" aria-pressed="true">World</button> ... </div>
+     <svg class="tc-tapmap-svg" viewBox="..."><path class="tc-tapmap-c on" data-code="IT" d="..."><title>Italy</title></path> ... </svg>
+     <label class="tc-tapmap-find">Find a country<input type="search"></label>
+     <ul class="tc-tapmap-list"><li><label><input type="checkbox" data-code="IT"><span>Italy</span></label></li></ul>
+     <p class="tc-tapmap-hint">...</p>
+   </div> */
+.tc-tapmap-count{margin:0 0 10px;font:400 15px/1.4 var(--body);color:var(--muted)}
+.tc-tapmap-count b{font:600 24px/1 var(--mono);color:var(--tc-accent);font-variant-numeric:tabular-nums}
+.tc-tapmap-zoom{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.tc-tapmap-zoom button{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);font:500 13px/1.2 var(--body);cursor:pointer}
+.tc-tapmap-zoom button[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.tc-tapmap-svg{display:block;width:100%;height:auto;max-height:62vh;background:var(--chip);border:1px solid var(--line);border-radius:12px;touch-action:manipulation}
+.tc-tapmap-c{fill:var(--card);stroke:var(--muted);stroke-width:.5px;vector-effect:non-scaling-stroke;cursor:pointer}
+.tc-tapmap-c.on{fill:var(--tc-accent)}
+.tc-tapmap-c.no{cursor:default;opacity:.5}
+.tc-tapmap-c[data-code]:hover{stroke:var(--fg);stroke-width:1.2px}
+.tc-tapmap-find{display:block;margin:12px 0 0;font:600 13px/1.3 var(--body);color:var(--muted)}
+.tc-tapmap-find input{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:44px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--field,var(--card));color:var(--fg);font:400 16px var(--body)}
+.tc-tapmap-list{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 10px}
+.tc-tapmap-list label{display:flex;align-items:center;gap:10px;min-height:44px;font:400 15px/1.3 var(--body);color:var(--fg);cursor:pointer}
+.tc-tapmap-list input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--tc-accent)}
+.tc-tapmap-hint{margin:6px 0 0;font:400 13px/1.4 var(--body);color:var(--muted)}
+.tc-tapmap-zoom button:focus-visible,.tc-tapmap-find input:focus-visible,.tc-tapmap-list input:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+
+/* ======================= added with friends (phase 8) ======================= */
+
+/* tc-fr: the Friends tab of Been, built by friends.js inside <section id="friends">. Colours of a person's initials
+   are set by the script on the element (data-col is checked first), never in the markup.
+   <div class="tc-fr">
+     <div class="tc-fr-cols"><div> ...the board... </div><div> ...friends, invite, sharing... </div></div>
+   </div>
+   The board:
+   <div class="tc-fr-seg" role="group" aria-label="Rank by"><button type="button" aria-pressed="true">Countries</button> ... </div>
+   <ol class="tc-fr-board">
+     <li class="me"><span class="tc-fr-rank">1</span><span class="tc-fr-av" data-col="#0A6C94">OW</span>
+       <span class="tc-fr-name">Owner <em class="tc-fr-you">You</em></span><b>12</b></li>
+   </ol>
+   A friend (a card with class tc-fr-list holds the rows):
+   <button type="button" class="tc-fr-row"><span class="tc-fr-av">BE</span>
+     <span class="tc-fr-name">Bea<small>12 countries · 30 flights · 45,000 km</small></span><span class="tc-fr-go">›</span></button>
+   The invite:  <p class="tc-fr-note">...</p><label class="tc-fr-link">Your friend link<input readonly></label>
+                <div class="tc-fr-acts"><button class="btn primary">Copy link</button></div>
+   The switch:  <label class="tc-fr-switch"><input type="checkbox" role="switch"><span>Let friends see my bucket list</span></label>
+   A friend's profile:
+   <section class="tc-fr-hero"><div class="tc-band-head"><span class="tc-avatar">BE</span><div><h2 class="tc-band-name">Bea</h2>
+     <p class="tc-band-sub">Home <b>LHR</b></p></div></div><canvas class="tc-globe"></canvas></section>   ("flat": no globe, no totals below)
+   <div class="tc-totals">...</div>
+   <ul class="tc-fr-bucket"><li><span class="tc-fr-name">Japan<small>Kyoto · Japan</small></span><button class="btn">Add to my list</button></li></ul>
+   In a window:  <p class="tc-fr-say">One plain sentence.</p>      On the sign-in card:  <p class="tc-fr-invited">...</p> */
+.tc-fr{margin:0 0 16px}
+.tc-fr .btn,.tc-fr-bucket .btn{min-height:44px;padding-inline:14px}
+.tc-fr-note{margin:0 0 12px;font:400 14px/1.45 var(--body);color:var(--muted);overflow-wrap:anywhere}
+.tc-fr-note:last-child{margin-bottom:0}
+.tc-fr-say{margin:0 0 12px;font:400 16px/1.5 var(--body);color:var(--fg)}
+.tc-fr-invited{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--tc-accent);border-radius:8px;background:var(--chip);font:500 15px/1.45 var(--body);color:var(--fg)}
+.tc-fr-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:0 0 8px}
+.tc-fr-seg button{min-width:0;min-height:44px;padding:8px 2px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);font:500 13px/1.2 var(--body);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tc-fr-seg button:hover{border-color:var(--fg)}
+.tc-fr-seg button[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.tc-fr-board{list-style:none;margin:8px 0 0;padding:0}
+.tc-fr-board li{display:grid;grid-template-columns:28px 40px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:56px;padding:6px 0;border-top:1px solid var(--line)}
+.tc-fr-board li:first-child{border-top:0}
+.tc-fr-board b{font:600 17px/1 var(--mono);color:var(--fg);font-variant-numeric:tabular-nums}
+.tc-fr-board li.me b,.tc-fr-board li.me .tc-fr-rank{color:var(--tc-accent)}
+.tc-fr-board + .tc-fr-note{margin-top:12px}
+.tc-fr-rank{font:600 15px/1 var(--mono);color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.tc-fr-av{flex:none;width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--chip);border:1px solid var(--line);color:var(--fg);font:600 16px/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.tc-fr-name{min-width:0;overflow-wrap:anywhere;font:500 15px/1.3 var(--body);color:var(--fg)}
+.tc-fr-name small{display:block;margin-top:2px;font:400 13px/1.35 var(--body);color:var(--muted)}
+.tc-fr-you{margin-left:6px;padding:2px 8px;border-radius:999px;background:var(--tc-accent);color:var(--card);font:600 11px/1.4 var(--body);font-style:normal;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.tc-fr-list{padding-top:4px;padding-bottom:4px}
+.tc-fr-row{display:grid;grid-template-columns:40px minmax(0,1fr) 16px;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tc-fr-row:first-child{border-top:0}
+.tc-fr-row:hover .tc-fr-go{color:var(--fg)}
+.tc-fr-go{font:400 22px/1 var(--body);color:var(--muted);text-align:right}
+.tc-fr-link{display:block;margin:0 0 10px;font:600 13px/1.3 var(--body);color:var(--muted)}
+.tc-fr-link input{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:44px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--field,var(--card));color:var(--fg);font:400 13px var(--mono)}
+.tc-fr-acts{display:flex;flex-wrap:wrap;gap:8px}
+.tc-fr-switch{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 0 6px;font:500 15px/1.3 var(--body);color:var(--fg);cursor:pointer}
+.tc-fr-switch input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--tc-accent)}
+.tc-fr-hero{background:var(--navy);color:var(--navy-ink);border:1px solid var(--globe-line);border-radius:16px;margin:4px 0 0;padding:16px 16px 48px}
+.tc-fr-hero.flat{padding-bottom:16px;margin-bottom:16px}
+.tc-fr-hero .tc-globe{max-width:260px}
+.tc-fr-hero + .tc-totals{margin-bottom:12px}
+.tc-fr-bucket{list-style:none;margin:0;padding:0}
+.tc-fr-bucket li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.tc-fr-bucket li:first-child{border-top:0;padding-top:0}
+.tc-fr-bucket li:last-child{padding-bottom:0}
+.tc-fr-bucket .btn{flex:none}
+.tc-fr-bucket .btn[aria-disabled="true"]{opacity:.6;cursor:default;border-style:dashed}
+.tc-fr-seg button:focus-visible,.tc-fr-row:focus-visible,.tc-fr-link input:focus-visible,.tc-fr-switch input:focus-visible{outline:2px solid var(--fg);outline-offset:2px;border-radius:8px}
+.tc-fr [tabindex="-1"]:focus{outline:0}   /* a heading that only receives the focus when a view opens */
+.tc-fr-hero canvas:focus-visible{outline:2px solid var(--navy-ink);outline-offset:2px}
+/* While the Friends tab is open the person's own globe steps aside, so friends are on the first screen. It keeps its
+   size (so it is still drawn correctly) but takes no room and cannot be seen or focused. */
+.wrap:has(> #friends:not([hidden])) .tc-band{padding-bottom:16px}
+.wrap:has(> #friends:not([hidden])) .tc-band .tc-globe{position:absolute;visibility:hidden;pointer-events:none}
+@media (min-width:900px){
+  .tc-fr-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}
+}
+
+/* ======================= added with Next and the front page (phases 4 and 6) ======================= */
+
+/* The toast of Guides and the flight log (.status) sits above the bar on a phone. */
+@media (max-width:759px){body.has-tc-tabbar .status{bottom:calc(72px + 14px + env(safe-area-inset-bottom,0px))}}
+/* Inside a trip on a phone the foot of the screen belongs to the trip's own bar (.bbar of guide/styles.css):
+   the Been / Next / Plan bar gives way and the same three links show at the top instead (tc-topnav). */
+@media (max-width:720px){
+  body.has-bbar .tc-tabbar{display:none}
+  body.has-bbar .tc-topnav{display:flex;gap:2px;margin:6px 0 0}
+  body.has-bbar .tc-topnav a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border-bottom:3px solid transparent;color:var(--navy-muted);text-decoration:none;font:500 14px/1.2 var(--body)}
+  body.has-bbar .tc-topnav a .tc-ico{width:18px;height:18px}
+  body.has-bbar .tc-topnav a[aria-current="page"]{color:var(--navy-ink);border-bottom-color:var(--signal)}
+}
+
+/* tc-front: the front page for a visitor. One line that says what the site is, the tap-the-map start (tc-tapmap),
+   one main action, then three short proofs and the privacy note.
+   <section class="tc-front">
+     <p class="tc-front-pitch">Track where you've been, decide where to go next, and plan it.</p>
+     <h2 class="tc-h">Tap the countries you have been to</h2>
+     <div>...tc-tapmap...</div>
+     <div class="tc-front-keep">
+       <p class="tc-front-note">Nothing is saved until you create an account.</p>
+       <p class="tc-front-acts"><button type="button" class="tc-front-main">Keep this: create a free account</button><button type="button" class="tc-textbtn">Sign in</button></p>
+     </div>
+     <ul class="tc-front-proofs"><li><b>When to go</b><span>One line.</span></li> ... three ... </ul>
+     <p class="tc-front-foot"><a href="privacy.html">Privacy note</a></p>
+   </section>
+   tc-front-go: the one line a signed-in person sees while the profile opens.   <p class="tc-front-go"><a href="profile/">Open your profile</a></p> */
+.tc-front{max-width:720px;margin:0 auto}
+.tc-front-pitch{margin:6px 0 0;font:600 26px/1.15 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
+.tc-front .tc-h{margin:14px 0 6px}
+.tc-front .tc-tapmap-count{margin-bottom:8px}
+.tc-front .tc-tapmap-zoom{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:8px}
+.tc-front .tc-tapmap-zoom::-webkit-scrollbar{display:none}
+.tc-front .tc-tapmap-zoom button{flex:none}
+.tc-front .tc-tapmap-list{max-height:132px;overflow-y:auto}
+.tc-front-keep{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:4;margin:12px -16px 0;padding:10px 16px 12px;background:var(--bg);border-top:1px solid var(--line)}
+.tc-front-note{margin:0 0 8px;font:400 13px/1.4 var(--body);color:var(--muted)}
+.tc-front-note:empty{display:none}
+.tc-front-note:first-child:not(:empty){color:var(--fg);font-weight:600}
+.tc-front-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0}
+.tc-front-main{flex:1 1 220px;display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:10px 18px;border:0;border-radius:14px;background:var(--tc-accent);color:var(--card);font:600 16px/1.2 var(--body);cursor:pointer}
+.tc-front-main:hover{filter:brightness(1.06)}
+.tc-front-main:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.tc-front-proofs{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.tc-front-proofs li{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.tc-front-proofs b{display:block;font:600 18px/1.2 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--fg)}
+.tc-front-proofs span{display:block;margin-top:4px;font:400 14px/1.45 var(--body);color:var(--muted)}
+.tc-front-foot,.tc-front-go{margin:16px 0 0;font:400 14px/1.4 var(--body)}
+.tc-front-foot a,.tc-front-go a{display:inline-flex;align-items:center;min-height:44px;color:var(--link)}
+@media (min-width:760px){
+  .tc-front-pitch{font-size:34px;margin-top:18px}
+  .tc-front-keep{position:static;margin:14px 0 0;padding:0;background:none;border-top:0}
+  .tc-front-main{flex:0 1 auto}
+  .tc-front .tc-tapmap-zoom{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){.tc-front-main:hover{filter:none}}
+
+/* More pieces of tc-swipe, used by the bucket-list deck (swipe.js):
+   <article class="tc-swipe-card"> ... <p class="tc-swipe-who"><i class="tc-swipe-dot"></i>On Bea's bucket list</p></article>
+   <p class="tc-swipe-note">One plain sentence when there is no card.</p>
+   <h3 class="tc-swipe-sub">You and Bea both want</h3><ul class="tc-swipe-both"><li>Kyoto</li></ul>
+   <p class="tc-swipe-foot"><span role="status">Added to your bucket list.</span><button type="button" class="tc-textbtn">Undo</button></p>
+   A card can be dragged sideways: "tc-swipe-drag" while the finger is on it, "tc-swipe-out-l" / "tc-swipe-out-r" as it
+   leaves. With "reduce motion" it does not fly: the next card is simply there. */
+.tc-swipe .tc-h{margin:14px 0 0}
+.tc-swipe-card{touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab;transition:transform .18s ease-out,opacity .18s ease-out}
+.tc-swipe-card.tc-swipe-drag{transition:none;cursor:grabbing}
+.tc-swipe-card.tc-swipe-out-l{transform:translateX(-120%) rotate(-10deg)!important;opacity:0}
+.tc-swipe-card.tc-swipe-out-r{transform:translateX(120%) rotate(10deg)!important;opacity:0}
+.tc-swipe-who{display:flex;align-items:center;gap:8px;margin:12px 0 0;font:500 13px/1.4 var(--body);color:var(--fg)}
+.tc-swipe-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.tc-swipe-note{margin:0;font:400 15px/1.5 var(--body);color:var(--fg)}
+.tc-swipe-sub{margin:8px 0 0;font:600 14px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tc-swipe-both{margin:0;padding-left:1.2rem;font:400 15px/1.5 var(--body);color:var(--fg)}
+.tc-swipe-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:0;font:400 14px/1.4 var(--body);color:var(--muted)}
+.tc-swipe-foot span{min-width:0;overflow-wrap:anywhere}
+.tc-swipe a.tc-textbtn{align-self:flex-start}
+@media (prefers-reduced-motion:reduce){.tc-swipe-card{transition:none}}
+
+/* tc-ioshint: one line for Safari on an iPhone, which has no install prompt of its own. Drawn by nav.js (installHint)
+   for a signed-in person who is not running the site from the home screen, until they press the button.
+   <div class="tc-ioshint" role="status"><p>Add to Home Screen: tap Share, then Add to Home Screen.</p>
+     <button type="button" class="tc-ioshint-x">Got it</button></div> */
+.tc-ioshint{position:fixed;left:12px;right:12px;bottom:calc(72px + 10px + env(safe-area-inset-bottom,0px));z-index:16;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:16px;background:var(--navy,#0E1B2E);color:var(--navy-ink,#F2F5F9);border:1px solid var(--globe-line,#22344F);font:400 14px/1.4 var(--body)}
+.tc-ioshint p{margin:0;flex:1 1 auto;min-width:0}
+.tc-ioshint-x{flex:none;min-width:44px;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--signal,#E0A233);color:var(--signal-ink,#3A2600);font:600 14px/1 var(--body);cursor:pointer}
+.tc-ioshint-x:focus-visible{outline:2px solid var(--navy-ink,#F2F5F9);outline-offset:2px}
+@media (max-width:720px){body.has-bbar .tc-ioshint{bottom:calc(64px + 10px + env(safe-area-inset-bottom,0px))}}
+
+/* More pieces of tc-swipe, used by the itinerary swipe inside a trip (guide/engine.js):
+   <button class="btn sm">Swipe <span class="tc-swipe-n">3</span></button>            places not answered yet
+   <section class="tc-swipe tc-swipe-wide" aria-label="Swipe to decide">             "tc-swipe-wide": room for the result lists
+     <div class="tc-swipe-tabs"><button type="button" class="chip" aria-pressed="true">Swipe</button><button type="button" class="chip" aria-pressed="false">Matches</button></div>
+     <article class="tc-swipe-card"> ... <p class="tc-swipe-text tc-swipe-facts">1.5 h · Free</p></article>
+     <h3 class="tc-swipe-sub">Everyone wants these</h3>
+     <ul class="tc-swipe-res">
+       <li><span class="tc-swipe-res-name">Old harbour</span>
+           <span class="tc-swipe-res-who"><span><i class="tc-swipe-dot"></i>Bea</span></span>     (who wants it)
+           <button type="button" class="btn sm primary">+ Add</button>  or  <span class="tc-swipe-res-in">In the plan: Tue 4 morning</span></li>
+     </ul>
+   </section> */
+.tc-swipe-n{display:inline-block;min-width:20px;margin-left:2px;padding:0 6px;border-radius:999px;background:var(--tc-accent);color:var(--card);font:600 12px/20px var(--mono);text-align:center}
+.tc-swipe.tc-swipe-wide{max-width:640px}
+.tc-swipe-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tc-swipe-tabs .chip{min-height:44px;padding:0 16px}
+.tc-swipe-tabs .chip:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.tc-swipe-facts{font:500 12px/1.4 var(--mono)}
+.tc-swipe-res{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.tc-swipe-res li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:44px;padding:8px 14px;border-top:1px solid var(--line)}
+.tc-swipe-res li:first-child{border-top:0}
+.tc-swipe-res-name{flex:1 1 150px;min-width:0;font:500 15px/1.35 var(--body);color:var(--fg);overflow-wrap:anywhere}
+.tc-swipe-res-who{display:flex;flex-wrap:wrap;gap:4px 12px;font:500 13px/1.4 var(--body);color:var(--muted)}
+.tc-swipe-res-who span{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+.tc-swipe-res-in{font:500 13px/1.4 var(--body);color:var(--muted)}
+.tc-swipe>button.tc-textbtn{align-self:flex-start}
+.tc-swipe>#swBack+.tc-h{margin-top:0}
+
+/* Profile: these two buttons were 38 px high; every target is at least 44 px. */
+#objEdit,#keepGoal{min-height:44px;height:auto;box-sizing:border-box}

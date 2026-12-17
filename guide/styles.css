@@ -283,9 +283,10 @@ h1,.pagetitle{font:600 1.9rem/1.05 var(--display);letter-spacing:.02em;text-tran
 /* ======================= version 2 =======================
    Look: an airport board. A navy band carries the name and the sections; each day of a trip is a boarding-pass
    stub in its own colour. Everything else stays quiet: white cards, hairlines, condensed capitals for headings. */
-:root{--navy:#0E1B2E;--navy-ink:#F2F5F9;--navy-muted:#A9B6C6;--signal:#E0A233;--signal-ink:#3A2600;--field:#FFFFFF;--warnbg:#FFF6E8;--warnline:#F1D9B3;--warnfg:#7A4B00;--sunbg:#FFF1D6}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#0C1522;--fg:#E7EDF4;--muted:#93A3B8;--line:#27384D;--card:#152233;--accent:#E2604F;--chip:#1E2C3E;--link:#5BB8E0;--ok:#4CC38A;--warn:#E0A233;--bad:#F0705F;--navy:#0A121D;--field:#0F1B2A;--warnbg:#33260F;--warnline:#5A431C;--warnfg:#F3D08A;--sunbg:#33260F}
-@media (prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#0C1522;--fg:#E7EDF4;--muted:#93A3B8;--line:#27384D;--card:#152233;--accent:#E2604F;--chip:#1E2C3E;--link:#5BB8E0;--ok:#4CC38A;--warn:#E0A233;--bad:#F0705F;--navy:#0A121D;--field:#0F1B2A;--warnbg:#33260F;--warnline:#5A431C;--warnfg:#F3D08A;--sunbg:#33260F}}
+:root{--navy:#0E1B2E;--navy-ink:#F2F5F9;--navy-muted:#A9B6C6;--signal:#E0A233;--signal-ink:#3A2600;--field:#FFFFFF;--warnbg:#FFF6E8;--warnline:#F1D9B3;--warnfg:#7A4B00;--sunbg:#FFF1D6;--globe:#132540;--globe-line:#22344F;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0C1522;--fg:#E7EDF4;--muted:#93A3B8;--line:#27384D;--card:#152233;--accent:#E2604F;--chip:#1E2C3E;--link:#5BB8E0;--ok:#4CC38A;--warn:#E0A233;--bad:#F0705F;--navy:#0A121D;--field:#0F1B2A;--warnbg:#33260F;--warnline:#5A431C;--warnfg:#F3D08A;--sunbg:#33260F;--globe:#0F1B2C;--globe-line:#223348}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#0C1522;--fg:#E7EDF4;--muted:#93A3B8;--line:#27384D;--card:#152233;--accent:#E2604F;--chip:#1E2C3E;--link:#5BB8E0;--ok:#4CC38A;--warn:#E0A233;--bad:#F0705F;--navy:#0A121D;--field:#0F1B2A;--warnbg:#33260F;--warnline:#5A431C;--warnfg:#F3D08A;--sunbg:#33260F;--globe:#0F1B2C;--globe-line:#223348}}
 body::before{background:var(--navy)}
 .fld input,.fld select,.ta{background:var(--field)}
 .warnbox{background:var(--warnbg);border-color:var(--warnline);color:var(--warnfg)}

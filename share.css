@@ -1,0 +1,53 @@
+/* Travel Companion: the "Share a picture" dialog of share.js. Every class starts with tcs-. It uses the tokens every page
+   already has (--card, --fg, --muted, --line, --bg, --body) and works in light, dark and "Same as device".
+   Markup (built by share.js):
+   <div class="tcs-back"><div class="tcs-panel" role="dialog" aria-modal="true" aria-labelledby="tcs-title">
+     <div class="tcs-head"><h2 class="tcs-title" id="tcs-title">Share a picture</h2><button class="tcs-x" aria-label="Close">svg</button></div>
+     <div class="tcs-body"><canvas class="tcs-pic" role="img"></canvas>
+       <div class="tcs-side">
+         <div class="tcs-seg" role="radiogroup"><label class="tcs-opt"><input type="radio"><span>My map</span></label> ...</div>
+         <div class="tcs-field"><label for="tcs-year">Year</label><select id="tcs-year"></select></div>
+         <label class="tcs-check"><input type="checkbox"><span>Show my name <span class="tcs-muted">(Al)</span></span></label>
+         <p class="tcs-note">...</p>
+         <div class="tcs-row"><button class="tcs-btn tcs-main">Share</button><button class="tcs-btn">Save picture</button></div>
+         <p class="tcs-status" role="status"></p>
+       </div></div></div></div> */
+html.tcs-open{overflow:hidden}
+.tcs-back{position:fixed;inset:0;z-index:1100;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,12,22,.62)}
+.tcs-panel{box-sizing:border-box;width:100%;max-width:480px;max-height:100vh;max-height:100dvh;overflow:auto;background:var(--card,#fff);color:var(--fg,#101D30);border:1px solid var(--line,#D3DBE4);border-bottom:0;border-radius:16px 16px 0 0;padding:8px 16px calc(16px + env(safe-area-inset-bottom,0px));font:400 15px/1.45 var(--body,"IBM Plex Sans",system-ui,sans-serif);outline:none}
+.tcs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -8px 8px 0}
+.tcs-title{margin:0;font:600 20px/1.2 var(--display,"Barlow Condensed","Arial Narrow",sans-serif);letter-spacing:.04em;text-transform:uppercase;color:inherit}
+.tcs-x{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:10px;background:none;color:inherit;cursor:pointer}
+.tcs-x:hover{background:var(--chip,rgba(128,128,128,.15))}
+.tcs-body{display:grid;gap:14px}
+.tcs-pic{display:block;margin:0 auto;height:min(44vh,420px);width:auto;max-width:100%;aspect-ratio:9/16;border-radius:12px;border:1px solid var(--line,#D3DBE4);background:#0E1B2E}
+.tcs-side{display:grid;gap:10px;align-content:start;min-width:0}
+.tcs-seg{display:flex;border:1px solid var(--line,#D3DBE4);border-radius:10px;overflow:hidden}
+.tcs-opt{position:relative;flex:1;display:flex;min-width:0;cursor:pointer}
+.tcs-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.tcs-opt span{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 10px;font-weight:500;color:var(--muted,#566579)}
+.tcs-opt input:checked+span{background:var(--fg,#101D30);color:var(--card,#fff);font-weight:600}
+.tcs-opt input:focus-visible+span{outline:2px solid var(--link,#0A6C94);outline-offset:-4px}
+.tcs-field{display:flex;align-items:center;gap:12px}
+.tcs-field[hidden]{display:none}
+.tcs-field label{font-weight:500}
+.tcs-field select{flex:1;min-height:44px;padding:0 10px;border:1px solid var(--line,#D3DBE4);border-radius:10px;background:var(--field,var(--card,#fff));color:inherit;font:500 15px var(--body,"IBM Plex Sans",system-ui,sans-serif)}
+.tcs-check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
+.tcs-check input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--fg,#101D30)}
+.tcs-muted{color:var(--muted,#566579)}
+.tcs-note,.tcs-status,.tcs-text{margin:0}
+.tcs-note{font-size:13px;color:var(--muted,#566579)}
+.tcs-text{margin:4px 0 14px}
+.tcs-status{min-height:20px;font-size:13px;color:var(--muted,#566579)}
+.tcs-row{display:flex;gap:10px}
+.tcs-btn{flex:1;min-height:48px;padding:10px 16px;border:1px solid var(--line,#D3DBE4);border-radius:12px;background:var(--card,#fff);color:inherit;font:600 16px/1.2 var(--body,"IBM Plex Sans",system-ui,sans-serif);cursor:pointer}
+.tcs-btn.tcs-main{background:var(--fg,#101D30);border-color:var(--fg,#101D30);color:var(--card,#fff)}
+.tcs-btn:hover{border-color:var(--fg,#101D30)}
+.tcs-btn:disabled{opacity:.5;cursor:default}
+.tcs-btn:focus-visible,.tcs-x:focus-visible,.tcs-field select:focus-visible,.tcs-check input:focus-visible{outline:2px solid var(--link,#0A6C94);outline-offset:2px}
+@media (min-width:720px){
+  .tcs-back{align-items:center;padding:24px}
+  .tcs-panel{max-width:720px;max-height:calc(100vh - 48px);border-bottom:1px solid var(--line,#D3DBE4);border-radius:16px;padding:12px 20px 20px}
+  .tcs-body{grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:start}
+  .tcs-pic{height:min(66vh,520px);margin:0}
+}

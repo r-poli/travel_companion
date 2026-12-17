@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.hcaptcha.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com; style-src 'self' 'unsafe-inline' https://*.hcaptcha.com; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
 <script src="../version.js"></script>
 <script src="../theme.js"></script>
 <meta name="robots" content="noindex,nofollow">
@@ -12,7 +12,7 @@
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../vendor/fonts/fonts.css">
 <link rel="stylesheet" href="../vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../guide/styles.css">
 <style>
@@ -85,15 +85,17 @@
 .bar i{display:block;height:100%;background:var(--accent)}
 .fill{display:grid;grid-template-columns:1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
 .fill .two{align-items:end}
+#beenTabs{margin-top:12px}
 </style>
+<link rel="stylesheet" href="../tc.css">
 </head>
 <body>
 <div class="wrap" id="app">
   <header class="mast">
     <h1><a href="../#home"><img class="logo" src="../logo.png" alt="">Travel Companion</a></h1>
-    <p class="lede">Find where is good to go and when, plan the trip from London, keep a guide for every journey and log every flight.</p>
+    <p class="lede">Track where you&rsquo;ve been, decide where to go next, and plan it.</p>
   </header>
-  <nav class="suite" id="suite" aria-label="Sections"><a href="../#map">Bucket list</a><a href="../#routes">Flights</a><a href="../guide/">Guides</a><b aria-current="page">Log</b></nav>
+  <nav id="beenTabs" aria-label="In Been" hidden></nav>
   <div class="crumb"><b class="brand">Flight log</b><span class="when" id="sub"></span></div>
   <div class="tabs" id="tabs" role="tablist"></div>
   <div id="view"><div class="empty">Loading…</div></div>
@@ -108,6 +110,7 @@
 <script src="../vendor/supabase.js"></script>
 <script src="../vendor/leaflet/leaflet.js"></script>
 <script src="../account.js"></script>
+<script src="../nav.js" data-root="../"></script>
 <script src="airports.js"></script>
 <script src="countries.js"></script>
 <script src="../data/world.js"></script>

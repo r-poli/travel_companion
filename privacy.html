@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0E1B2E">
 <title>Privacy note · Travel Companion</title>
@@ -11,55 +11,78 @@
 <script src="version.js"></script>
 <script src="config.js"></script>
 <script src="theme.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="nav.js" data-root="./" defer></script>
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="guide/styles.css">
+<link rel="stylesheet" href="tc.css">
 <style>.note{max-width:68ch}.note h2{font:600 1.35rem/1.2 var(--display);letter-spacing:.02em;text-transform:uppercase;margin:22px 0 6px}.note p,.note li{font-size:1rem;line-height:1.6}.note ul{padding-left:1.2rem}</style>
 </head>
-<body>
+<body data-nav="none">
 <div class="wrap">
   <header class="mast">
     <h1><a href="./#home"><img class="logo" src="logo.png" alt="">Travel Companion</a></h1>
-    <p class="lede">What this site keeps about you, who can see it, and how to remove it.</p>
+    <p class="lede">What this site keeps about you, who can see it, and how to download or remove it.</p>
   </header>
-  <nav class="suite" aria-label="Sections"><a href="./#home">Back to the site</a></nav>
   <div class="note">
     <h1 class="pagetitle">Privacy note</h1>
-    <p>Travel Companion is a small, private site run by one person for themselves and the people they travel with. It carries no advertising, no tracking and no statistics about its visitors.</p>
+    <p>Travel Companion is a free site for keeping track of where you have been, deciding where to go next and planning the trip. It has no adverts, no tracking, no statistics about its visitors and nothing to pay for. Nothing about you is visible to a person who is not signed in. What you save is yours to download or delete at any time.</p>
+
+    <h2>Before you have an account</h2>
+    <p>You can tap the countries you have been to on the front page. Those ticks are kept in your browser, on your device only. Nothing is saved anywhere else until you create an account. When you create one or sign in, the ticks are added to your account once and the copy on the device is cleared.</p>
 
     <h2>What is kept</h2>
     <ul>
       <li><b>Your account:</b> your email address and your password. The password is kept by the sign-in service in a scrambled form that nobody can read back, including the person who runs this site.</li>
-      <li><b>Your profile:</b> the name and the colour you choose. This is what other people see of you; your email address is never shown to them.</li>
-      <li><b>What you save:</b> your wishlist and the places you have visited, your bucket list, your year planner, your trips with their plans, bookings, notes, emergency card and attached tickets, and your flight log.</li>
+      <li><b>Your name and colour.</b> This is what other people see of you. Your email address is never shown to them.</li>
+      <li><b>What you save:</b> your trips with their plans, bookings, notes, emergency card and attached tickets and documents; your bucket list; your picks among the cities; your flight log; the countries you visited; your objectives; your home city and settings; and your Want or Not for me answers, on bucket lists and on the places of a trip.</li>
+      <li><b>Your friendships</b> and your friend link.</li>
+      <li><b>Your summary:</b> the figures your friends can read. It is described under Friends below.</li>
     </ul>
-    <p>Nothing else is collected. Your position, when you ask "how far am I?", is used on your phone to measure a distance and is not saved or sent to the database.</p>
+    <p>Attached files are limited to 200 MB for each account and 8 MB for each file. Account, under Your data, shows how much you use.</p>
+    <p>Nothing else is collected. Your position, when you ask how far you are from a place, is used on your phone to measure a distance. It is not saved and not sent to the database.</p>
 
     <h2>Who can see it</h2>
     <ul>
       <li><b>You.</b> Everything you save is yours alone to begin with.</li>
-      <li><b>People who open a link you sent.</b> A link shows one thing: your wishlist (the places you marked Wishlist or Top 10, and the ones you marked Interested), your bucket list, or one trip. When you open someone&rsquo;s bucket list and say which entries interest you, that person sees your answers with your name. For a trip you decide whether they may change the plan and whether they see the bookings and tickets. A link can be passed on, so the app shows you everyone who has opened it; you can remove a person, replace the link, or stop sharing.</li>
-      <li><b>The person who runs this site.</b> Like the operator of any service, they can reach the database it runs on. They do not look at other people's data, and the app gives them no screen for doing so.</li>
+      <li><b>People who open a link you sent.</b> A link shows one thing. A trip link shows that trip, its plan and each traveller&rsquo;s answers on its places; you decide whether those people may change the plan and whether they see the bookings, notes, emergency card and tickets. A wishlist link shows the cities you marked Top 10 or Interested. A bucket list link shows your whole bucket list, with its notes. When you open someone&rsquo;s bucket list and say which entries interest you, that person sees your answers with your name. A link can be passed on, so the app shows you everyone who has opened it. You can remove a person, replace the link or stop sharing.</li>
+      <li><b>Your friends.</b> See the next section.</li>
+      <li><b>The person who runs this site.</b> The admin account of the site is given nothing of yours by the rules of the database: it sees what you share with it, like any other account. Like the operator of any hosted service, the person who runs the site also looks after the database itself and can reach what is stored in it. They do not look at other people&rsquo;s data, and the app gives them no screen for doing so.</li>
     </ul>
 
+    <h2>Friends and the friends board</h2>
+    <ul>
+      <li>You become friends by link only. You send your friend link; whoever opens it while signed in and accepts becomes your friend, both ways. There is no search, no list of people and no suggested friends.</li>
+      <li>A friend sees your name, your colour and your summary: how many countries, continents, flights and kilometres, the countries you visited, your stamps, progress on your objectives, your home city code and the name of the next place on your bucket list.</li>
+      <li>A friend sees the entries of your bucket list only if you switch on &ldquo;share my bucket list with friends&rdquo;. It is off to begin with. The private note on an entry is never shown to friends.</li>
+      <li>A friend never sees your trips, bookings, tickets, emergency card, flight log or email address. A trip is shared only by its own link.</li>
+      <li>The friends board ranks you and your friends by countries, continents, flights or kilometres. Only you and your friends are on it. There is no board across all the people who use the site.</li>
+      <li>To end it, open Friends and end the friendship: neither of you sees the other from then on. You can also make a new friend link; the old one then opens nothing. The app shows you who joined through your link.</li>
+    </ul>
+
+    <h2>Pictures to share</h2>
+    <p>The picture of your profile and the picture of a year are drawn on your device. Nothing is uploaded and no public page is made. The picture goes where you send it, through your phone&rsquo;s own share sheet, or it is saved as a file.</p>
+
     <h2>Where it is kept</h2>
-    <p>In a database hosted by Supabase, and as a copy in the browser of each device you sign in on, so that your trips open without a connection. Signing out removes the copy from that device.</p>
+    <p>In a database hosted by Supabase, and as a copy in the browser of each device you sign in on, so that your trips and your profile open without a connection. Signing out removes that copy from the device. A few choices about the device itself stay: the theme, the currency of the converter, map pictures you already looked at, and that you closed the home-screen hint.</p>
 
     <h2>Other services the site talks to</h2>
     <ul>
-      <li>Map pictures come from OpenStreetMap and Esri, and the typefaces from Google Fonts. They receive the usual request a browser makes for a picture or a font, not anything you saved.</li>
-      <li>When you create an account or sign in, a check that you are a person may be run by Cloudflare Turnstile or hCaptcha.</li>
-      <li>"Get today's rate" in the currency converter asks Frankfurter for one exchange rate.</li>
-      <li>Links you press yourself (Google Maps, Wikipedia, WhatsApp, official travel advice) open those sites.</li>
+      <li><b>The host of the pages</b> receives the usual request a browser makes for a page, not anything you saved.</li>
+      <li><b>Supabase</b> holds the database, the sign-in and the attached files.</li>
+      <li><b>OpenStreetMap</b> sends the map pictures in Next, in Guides and in the flight log. <b>Esri</b> sends map pictures in Next. They receive the usual request a browser makes for a picture, not anything you saved. The globe and the map of countries on your profile are drawn by the site itself.</li>
+      <li>When you create an account or sign in, a check that you are a person may be run by <b>Cloudflare Turnstile</b> or <b>hCaptcha</b>.</li>
+      <li>&ldquo;Get today&rsquo;s rate&rdquo; in the currency converter of a guide asks <b>Frankfurter</b> for one exchange rate.</li>
+      <li>Links you press yourself (Google Maps, OpenStreetMap, Wikipedia, WhatsApp, official travel advice, the sources of the country figures, an assistant such as ChatGPT or Claude) open those sites.</li>
     </ul>
+    <p>The typefaces are part of the site itself. The site calls no AI service: a guide can prepare a text for you to copy into an assistant of your choice, and that step is yours. There are no adverts, no visitor statistics and no payments.</p>
 
-    <h2>Removing your data</h2>
-    <p>Open <b>Account</b> and choose <b>Delete my account</b>. Your login and everything saved under it are removed at once: trips, plans, bookings, tickets, flight log, lists and every link you shared. It cannot be undone. Copies in the hosting provider's own backups, where it keeps any, lapse on its schedule.</p>
-    <p>To take a copy first, or at any time, open <b>Account</b> and choose <b>Download my data</b>: one file with everything saved under your account, except the tickets and documents you attached. The file is made on your device and sent nowhere.</p>
-<p>To delete a single thing, remove it in the app: a trip under Trip ⚙, a flight in the log, a place from a list.</p>
+    <h2>Downloading and removing your data</h2>
+    <p>Open <b>Account</b> and choose <b>Download my data</b>: one file with everything saved under your account, including your objectives, home city, settings, swipe answers, the names of your friends and your summary. The tickets and documents you attached are not in it: open each booking to save them. The file is made on your device and sent nowhere.</p>
+    <p>Open <b>Account</b> and choose <b>Delete my account</b>. Your login and everything saved under it are removed at once: trips, plans, bookings, flight log, lists, objectives, friendships, your friend link, your summary, your swipe answers and every link you shared. The app also removes the tickets and documents you attached; if that step fails, the person who runs the site removes what is left. It cannot be undone. Copies in the hosting provider&rsquo;s own backups, where it keeps any, lapse on its schedule.</p>
+    <p>To delete a single thing, remove it in the app: a trip in its settings, a flight in the log, an entry from a list, a friend in Friends.</p>
 
     <h2>Questions</h2>
-    <p>Write to <span data-contact>the person who gave you the address of this site</span>.</p>
-    <p class="ver">Version</p>
+    <p>Write to <span data-contact>the person who gave you the address of this site. (Note for whoever runs this site: no contact address is set. Add one as &ldquo;contact&rdquo; in config.js before the site is public.)</span></p>    <p class="ver">Version</p>
   </div>
 </div>
 </body>

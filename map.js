@@ -1884,12 +1884,12 @@ const TOPOLOGY = window.TC_WORLD;
       : ipRow("Cost level (filter)", "no data"));
 
     const dest = refPoint(name);
-    const origin = refPoint(filters.distanceOrigin);
+    const origin = originPoint(), fromHome = filters.distanceOrigin === HOME_ORIGIN;
     if (dest && origin && name !== filters.distanceOrigin){
       const km = haversineKm(origin[0], origin[1], dest[0], dest[1]);
-      const oc = refCityLabel(filters.distanceOrigin), dc = refCityLabel(name);
-      rows.push(ipRow("Flight time (filter)", formatFlightTime(flightHours(km)),
-        "from " + (oc ? oc + ", " : "") + filters.distanceOrigin + (dc ? " to " + dc : "") + " — " +
+      const oc = fromHome ? null : refCityLabel(filters.distanceOrigin), dc = refCityLabel(name);
+      if (km >= 100) rows.push(ipRow("Flight time (filter)", "about " + formatFlightTime(flightHours(km)),
+        "from " + (fromHome ? homeOrigin.name : (oc ? oc + ", " : "") + filters.distanceOrigin) + (dc ? " to " + dc : "") + " — " +
         Math.round(km).toLocaleString() + " km, est."));
     }
 
@@ -1931,7 +1931,10 @@ const TOPOLOGY = window.TC_WORLD;
 
   // ---- Filters: independent of which layer is coloring the map -- a country that
   // fails any active filter is dimmed and excluded from hover/click, regardless of mode.
-  const filters = { distanceOrigin: "United Kingdom", distanceOn: false, distanceMaxHours: 6,
+  const HOME_ORIGIN = "home";          // the value of the "Flying from" choice that stands for the person's home city
+  let homeOrigin = null;               // { at: [lat, lon], name } once mylist.js has read it from the account
+  function originPoint(){ return filters.distanceOrigin === HOME_ORIGIN ? (homeOrigin && homeOrigin.at) : filters.distanceOrigin ? refPoint(filters.distanceOrigin) : null; }
+  const filters = { distanceOrigin: "", distanceOn: false, distanceMaxHours: 6,
                     costOn: false, costMax: 1, safetyOn: false, safetyBand: 3, fcdoOn: false };
 
   function activeFilterCount(){
@@ -1954,8 +1957,9 @@ const TOPOLOGY = window.TC_WORLD;
     }
     if (filters.distanceOn){
       const dest = refPoint(name);
-      const origin = refPoint(filters.distanceOrigin);
-      if (!dest || !origin) return false;
+      const origin = originPoint();
+      if (!origin) return true;          // no place to fly from chosen yet: the filter cannot hide anything
+      if (!dest) return false;
       const km = haversineKm(origin[0], origin[1], dest[0], dest[1]);
       if (flightHours(km) > filters.distanceMaxHours) return false;
     }
@@ -2121,7 +2125,18 @@ const TOPOLOGY = window.TC_WORLD;
   window.TripCompass = { map: leafletMap, monthSelect: select, setMonth: function(i){ select.value = i; render(i); }, safety: SAFETY_BY_NAME, cost: COST_PER_DAY_BY_NAME, costLimits: COST_TIER_LIMITS, costTier: costTier, fcdoURL: fcdoURL, tourismScore: tourismScore, noTravel: FCDO_ADVISE_AGAINST_ALL_TRAVEL,
     // for Explore's "My list": where a country's main city is, and the estimated minutes in the air from London to a country or a point
     cityPoint: refPoint,
-    minutesFromLondon: function(a, lon){ var o = refPoint('United Kingdom'), d = typeof a === 'number' ? [a, lon] : refPoint(a); if(!o || !d || a === 'United Kingdom') return null; return Math.round(flightHours(haversineKm(o[0], o[1], d[0], d[1])) * 60); },
+    // 4.0: the person's home city becomes the place flight times are measured from. home: { at: [lat, lon], name } or null.
+    // The name is set as text. Nothing is measured from London unless the person chooses the United Kingdom themselves.
+    setHome: function(home){
+      var old = filterDistanceOrigin.querySelector('option[value="' + HOME_ORIGIN + '"]'); if(old) filterDistanceOrigin.removeChild(old);
+      homeOrigin = home && home.at && typeof home.at[0] === 'number' && typeof home.at[1] === 'number' ? { at: [home.at[0], home.at[1]], name: String(home.name || 'your home city') } : null;
+      if(homeOrigin){
+        var opt = document.createElement('option'); opt.value = HOME_ORIGIN; opt.textContent = 'Home: ' + homeOrigin.name;
+        filterDistanceOrigin.insertBefore(opt, filterDistanceOrigin.children[1] || null);
+        if(!filters.distanceOrigin){ filters.distanceOrigin = HOME_ORIGIN; filterDistanceOrigin.value = HOME_ORIGIN; }
+      } else if(filters.distanceOrigin === HOME_ORIGIN){ filters.distanceOrigin = ''; filterDistanceOrigin.value = ''; }
+      render(parseInt(select.value, 10));
+    },
     redraw: function(){ render(parseInt(select.value, 10)); } };
   render(now);
 })();

@@ -6,7 +6,7 @@
 'use strict';
 var CFG = window.TRIP_CONFIG || {};
 var CAP = CFG.captcha && /^(turnstile|hcaptcha)$/.test(CFG.captcha.provider || '') && CFG.captcha.siteKey ? CFG.captcha : null;
-var ROOT = /\/(guide|flights)\/[^/]*$/.test(location.pathname) ? '../' : '';
+var ROOT = /\/(guide|flights|profile)\/[^/]*$/.test(location.pathname) ? '../' : '';
 var COLORS = ['#0A6C94', '#B33A2A', '#2E8B57', '#B8740F', '#7D4FA3', '#0F8A8A', '#C2478A', '#3F5873'];
 var sb = null, me = null, veil = null, box = null, capToken = '', capWidget = null, capReady = null, hooks = {};
 var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); };
@@ -20,9 +20,10 @@ function siteUrl() { return new URL(ROOT || './', location.href).href.split(/[?#
 // What this device keeps for the person who is signed in. All of it goes at sign-out, so the next person starts clean.
 function wipe() {
   try {
-    Object.keys(localStorage).filter(function (k) { return /^(srp-owner$|srp-pass$|srp-friends$|srp-invites$|srp-flags$|srp-picks-|srp-name$|tripplan:|trippriv:|tripdata:|tripdirty:|triprole:|tripdone:|tripmaps:|triplist$|lastuid$|adminok$|tc-site-year$|tc-site-dirty-|tc-me$|tc-signed$|tc-uid$|tc-shared$|tc-bucket$|tc-bpicks$|tc-welcomed$|comp:)/.test(k); })
+    Object.keys(localStorage).filter(function (k) { return /^(srp-owner$|srp-pass$|srp-friends$|srp-invites$|srp-flags$|srp-picks-|srp-name$|tripplan:|trippriv:|tripdata:|tripdirty:|triprole:|tripdone:|tripmaps:|triplist$|lastuid$|adminok$|tc-site-year$|tc-site-prices$|tc-site-dirty-|tc-me$|tc-signed$|tc-uid$|tc-shared$|tc-bucket$|tc-bpicks$|tc-welcomed$|tc-profile$|tc-stamps-seen$|tc-best$|tc-places$|tc-visitor$|comp:)/.test(k); })
       .forEach(function (k) { localStorage.removeItem(k); });
   } catch (e) { }
+  try { sessionStorage.removeItem('tc-friend'); sessionStorage.removeItem('tc-friend-note'); } catch (e) { }
   try { caches.delete('tripfiles'); } catch (e) { }
   me = null;
 }
@@ -41,6 +42,7 @@ function build() {
     + '.acc-row button.acc-main{background:var(--accent,#0A6C94);border-color:var(--accent,#0A6C94);color:var(--accent-ink,#fff)}.acc-row button:disabled{opacity:.5}'
     + '.acc-links{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:.9rem}.acc-links button,.acc-links a{border:0;background:none;padding:0;color:var(--link,var(--accent,#0A6C94));font:inherit;cursor:pointer;text-decoration:underline}'
     + '.acc-sw{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}.acc-sw button{width:34px;height:34px;border-radius:50%;border:2px solid var(--card,var(--surface,#fff));box-shadow:0 0 0 1px var(--line,#D3DBE4);cursor:pointer;padding:0}.acc-sw button[aria-pressed="true"]{box-shadow:0 0 0 3px currentColor}'
+    + '.acc-data{margin:0 0 6px;padding-left:1.1rem;font-size:.9rem}.acc-data li{margin:0 0 4px}.acc-more summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;color:var(--link,var(--accent,#0A6C94));font-size:.9rem;text-decoration:underline}.acc-more .acc-data{font-size:.84rem;color:var(--muted,#566579)}'
     + '.acc-cap{margin:4px 0 10px;min-height:20px}.acc-danger{border-top:1px solid var(--line,#D3DBE4);margin-top:14px;padding-top:12px}.acc-small{font-size:.84rem;color:var(--muted,#566579)}';
   document.head.appendChild(st);
   veil = document.createElement('div'); veil.className = 'acc-veil'; veil.hidden = true;
@@ -77,8 +79,10 @@ function capMissing() { if (CAP && !capToken) { say('Wait for the check that you
 var withCap = function (o) { if (CAP && capToken) o.captchaToken = capToken; return o; };
 
 // ---------- the screens ----------
-function open(view) {
+function open(view, asked) {
   build(); if (!sb) return;
+  // "Your account" needs to know who is signed in. A page that never asked (the profile) is asked for here, once.
+  if (view === 'account' && !asked && !(me && me.user_id)) { var again = function () { open('account', true); }; refresh().then(again, again); return; }
   veil.hidden = false; veil.removeAttribute('data-lock');
   var f = { signin: vSignin, signup: vSignup, forgot: vForgot, newpass: vNewpass, account: vAccount }[view] || vSignin;
   f(); wire(); capMount();
@@ -150,13 +154,15 @@ function vAccount() {
     + '<span class="acc-small">Your colour</span><div class="acc-sw" id="accSw">' + COLORS.map(function (c) { return '<button type="button" data-c="' + c + '" style="background:' + c + '" aria-pressed="' + (c.toLowerCase() === String(col).toLowerCase()) + '" aria-label="Colour ' + c + '"></button>'; }).join('') + '</div>'
     + '<p class="acc-msg" id="accMsg" role="alert"></p><div class="acc-row"><button type="button" id="accClose">Close</button><button type="submit" class="acc-main">Save</button></div></form>'
     + links([['out', 'Sign out'], ['forgot', 'Change password by email'], ['', 'Privacy note', ROOT + 'privacy.html']])
-    + '<div class="acc-danger"><p><b>Download everything I saved</b></p><p class="acc-small">One file with your trips, plans, bookings and notes, your flight log, the countries you ticked and your lists. Tickets and documents you attached are not in it: open each booking to save them. The file holds private details, so keep it somewhere safe.</p>'
+    + dataHtml()
+    + '<div class="acc-danger"><p><b>Download everything I saved</b></p><p class="acc-small">One file with your trips, plans, bookings and notes, your flight log, the countries you ticked, your lists, objectives, home city and swipe answers, the names of your friends and the summary they can read. Tickets and documents you attached are not in it: open each booking to save them. The file holds private details, so keep it somewhere safe.</p>'
     + '<div class="acc-row"><button type="button" id="accExport">Download my data</button></div><p class="acc-small" id="accExpMsg" role="status"></p></div>'
     + (a.admin ? '<p class="acc-small acc-danger">This is the admin account: it looks after the destinations and country figures, and it cannot be deleted from the app.</p>'
-      : '<div class="acc-danger"><p><b>Delete my account</b></p><p class="acc-small">Removes your login and everything saved under it: trips with their plans, bookings and tickets, your flight log, your lists and every link you shared. It cannot be undone.</p>'
+      : '<div class="acc-danger"><p><b>Delete my account</b></p><p class="acc-small">Removes your login and everything saved under it: trips with their plans, bookings and tickets, your flight log, your lists and objectives, your friendships and the summary friends read, your swipe answers and every link you shared. It cannot be undone.</p>'
         + '<label>Type DELETE to confirm<input id="accDel" autocomplete="off" autocapitalize="characters"></label><div class="acc-row"><button type="button" id="accDelGo">Delete my account for good</button></div></div>');
   sb.auth.getSession().then(function (r) { var w = $('accWho'); if (w && r.data && r.data.session) w.textContent = 'Signed in as ' + (r.data.session.user.email || ''); }, function () { });
   Array.prototype.forEach.call(box.querySelectorAll('#accSw button'), function (b) { b.onclick = function () { col = b.getAttribute('data-c'); Array.prototype.forEach.call(box.querySelectorAll('#accSw button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); }; });
+  storageLine();
   var out = box.querySelector('[data-go="out"]'); if (out) { out.removeAttribute('data-go'); out.onclick = function () { signOut(); }; }
   $('accForm').onsubmit = function (e) {
     e.preventDefault(); var name = $('accName').value.trim().slice(0, 40); if (!name) { say('Add your name.'); return; }
@@ -179,6 +185,45 @@ function vAccount() {
       function (e) { busy(false); say(e && e.message === 'offline' ? 'You need a connection to delete the account.' : 'Could not delete the account. Nothing was removed from your lists; try again.'); });
   };
 }
+// "Your data": four lines on what is stored, where, and who can see it; the detail is behind "More". Fixed text: nothing
+// here comes from a person. Each sentence states a rule of the database scripts (db/3.0-accounts.sql, db/3.1-lists.sql,
+// db/4.0-profile.sql) or something this file does: when a rule changes, change the sentence, and privacy.html with it.
+function dataHtml() {
+  return '<div class="acc-danger" id="accData"><p><b>Your data</b></p><ul class="acc-data">'
+    + '<li><b>What is stored:</b> your account, trips, bucket list, flights, visited countries, objectives, home city and settings, swipe answers, friendships, the summary your friends see, and the files you attach.</li>'
+    + '<li><b>Where:</b> in the site&rsquo;s database. This device keeps a copy so that things open without a connection. Signing out removes that copy.</li>'
+    + '<li><b>Who can see it:</b> only you, until you share. People on a trip see that trip. Friends see your summary only.</li>'
+    + '<li id="accStore" hidden></li>'
+    + '<li><b>Yours to take or remove:</b> download everything, or delete your account, just below.</li></ul>'
+    + '<details class="acc-more"><summary>More</summary><ul class="acc-data">'
+    + '<li><b>Only you, always:</b> each flight in your flight log, your settings, your swipe answers on bucket lists, and the email address of your account.</li>'
+    + '<li><b>People on a trip</b> (they opened the link you sent for it): the trip, its plan, and each traveller&rsquo;s Want or Not for me on its places. They see bookings, notes, the emergency card and attached files only if you chose that for the link. You see who opened it, and you can remove a person, replace the link or stop sharing.</li>'
+    + '<li><b>People who opened a link to a list:</b> your wishlist link shows the places you marked Top 10 or Interested. Your bucket list link shows the whole bucket list, with its notes. When you answer on a bucket list someone sent you, they see your answers with your name.</li>'
+    + '<li><b>Friends</b> (they opened your friend link, or you opened theirs): your name, your colour and your summary: totals, the countries you visited, stamps, progress on your objectives, your home city code and the name of your next place. Your bucket list only if you switched that on, and then without its notes. Never your trips, bookings, files, flight log or email address. Either of you can end it.</li>'
+    + '<li><b>Everyone you share with</b> sees your name and colour, never your email address. Nobody who is not signed in sees anything about you.</li>'
+    + '<li><b>The site&rsquo;s admin account:</b> the rules of the database give it nothing of yours. It sees what you share with it, like anyone else.</li>'
+    + '<li><b>The person who runs the site</b> also looks after the database itself, as with any hosted service, and can reach what is stored in it from its control panel. Passwords are kept scrambled and cannot be read back by anyone.</li>'
+    + '<li><b>Files:</b> each account can attach up to 200 MB of tickets and documents, 8 MB a file.</li>'
+    + '<li><b>On this device:</b> saved copies of your trips, lists, profile and the tickets you opened. They go when you sign out. The theme you chose stays.</li>'
+    + '<li><b>Not stored:</b> your position, and anything about how you use the site. There are no adverts and no visitor statistics.</li>'
+    + '</ul></details></div>';
+}
+// How much of the 200 MB is used, asked from the database (my_storage, db/4.0-profile.sql). On a database without that
+// script, or without a connection, the line is left out.
+function fmtSize(n) {
+  var L = window.TCLib; if (L && L.fmtBytes) return L.fmtBytes(n);
+  n = +n || 0; return n >= 1048576 ? (Math.round(n / 104857.6) / 10) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' bytes';
+}
+function storageLine() {
+  if (!sb || navigator.onLine === false) return;
+  var show = function (r) {
+    var el = $('accStore'), d = r && !r.error && r.data;
+    if (!el || !d || typeof d.used !== 'number' || typeof d.max !== 'number' || !(d.max > 0)) return;
+    var b = document.createElement('b'); b.textContent = 'Attached files:';
+    el.textContent = ''; el.appendChild(b); el.appendChild(document.createTextNode(' ' + fmtSize(d.used) + ' of ' + fmtSize(d.max) + ' used.')); el.hidden = false;
+  };
+  try { sb.rpc('my_storage').then(show, function () { }); } catch (e) { }
+}
 // Everything saved under the account, as one JSON file made in the browser. Only the person's own rows: trips shared
 // with them by others are left out, and so are the secret parts of their links. Nothing is sent anywhere.
 async function exportAll(a) {
@@ -187,15 +232,34 @@ async function exportAll(a) {
   var trips = await rows(sb.from('trips').select('id,data,created_at').eq('owner', uid)), ids = trips.map(function (t) { return t.id; });
   var mine = function (r) { return ids.indexOf(r.trip_id) >= 0; }, by = function (list) { var o = {}; list.forEach(function (r) { o[r.trip_id] = r; }); return o; };
   var plans = by((await rows(sb.from('trip_plans').select('trip_id,days'))).filter(mine)), priv = by((await rows(sb.from('trip_private').select('trip_id,data'))).filter(mine));
-  var lists = await sb.from('user_data').select('plan,bucket,year').maybeSingle(); if (lists.error) throw new Error('db');
+  // 4.0 adds objectives, settings (the home city, the bucket list switch) and swipes, friends, the summary friends read and the
+  // answers given in trips. Until db/4.0-profile.sql has been run those do not exist: the file is then made without them.
+  var notYet = function (r) { return !!r.error && /PGRST20[245]|42703|42883|42P01|could not find|does not exist|schema cache/i.test((r.error.code || '') + ' ' + (r.error.message || '')); };
+  var extra = async function (q) { var r = await q; if (notYet(r)) return null; if (r.error) throw new Error('db'); return r.data == null ? null : r.data; };
+  var lists = await sb.from('user_data').select('plan,bucket,year,objectives,settings,swipes').maybeSingle();
+  if (notYet(lists)) lists = await sb.from('user_data').select('plan,bucket,year').maybeSingle();
+  if (lists.error) throw new Error('db');
+  var friends = await extra(sb.rpc('friends')), summary = await extra(sb.rpc('my_summary')), answers = await extra(sb.from('trip_swipes').select('trip_id,place_id,answer,updated_at').eq('user_id', uid));
   var flights = await rows(sb.from('flights').select('*').eq('owner', uid)), seen = await rows(sb.from('visited_countries').select('code'));
   var links = await rows(sb.from('shares').select('id,kind,trip_id,can_edit,with_bookings'));
   var ses = await sb.auth.getSession(), email = (ses.data && ses.data.session && ses.data.session.user.email) || '';
+  // A swipe answer is kept under "<the other person's id>:<entry id>". The file is about this person only, so each other
+  // person's id is written as "person-1", "person-2"...: the answers stay grouped, and nobody else's id is in the file.
+  var mine4 = Object.assign({}, lists.data || {});
+  if (mine4.swipes && typeof mine4.swipes === 'object') {
+    var seenIds = {}, count = 0, sw = {};
+    Object.keys(mine4.swipes).forEach(function (k) { var i = k.indexOf(':'), who = i < 0 ? '' : k.slice(0, i); if (who && who !== uid && !seenIds[who]) seenIds[who] = 'person-' + (++count); sw[(who === uid ? 'me' : seenIds[who] || 'person') + ':' + k.slice(i + 1)] = mine4.swipes[k]; });
+    mine4.swipes = sw;
+  }
+  lists = { data: mine4 };
   var out = { about: 'Travel Companion: everything saved under your account. Attached tickets and documents are not included.', made: new Date().toISOString(),
     account: { name: a.name || '', color: a.color || '', email: email },
     lists: lists.data || {},
     trips: trips.map(function (t) { return { id: t.id, created_at: t.created_at, trip: t.data, plan: plans[t.id] ? plans[t.id].days : null, private: priv[t.id] ? priv[t.id].data : null }; }),
-    flights: flights, countries_visited: seen.map(function (r) { return r.code; }).sort(), links: links };
+    flights: flights, countries_visited: seen.map(function (r) { return r.code; }).sort(), links: links,
+    // friends by name only (never their id, their figures or anything else of theirs); the summary is what your friends can read about you
+    friends: (friends || []).map(function (f) { return { name: f.name || '', since: f.since || null }; }),
+    summary: summary, trip_swipes: answers || [] };
   var url = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' })), link = document.createElement('a');
   link.href = url; link.download = 'travel-companion-my-data.json'; document.body.appendChild(link); link.click(); link.remove();
   setTimeout(function () { URL.revokeObjectURL(url); }, 10000);

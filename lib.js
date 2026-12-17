@@ -231,7 +231,197 @@ function parsePlaces(text) {
   return { places: out.slice(0, 20), skipped: skipped };
 }
 
-var api = { parsePlaces: parsePlaces, bestMonths: bestMonths, topMonths: topMonths, monthsUntil: monthsUntil, inPolygon: inPolygon, shapeAt: shapeAt, parseIso: parseIso, toIso: toIso, addDays: addDays, diffDays: diffDays, isoWeekday: isoWeekday, todayIso: todayIso, mainMonth: mainMonth, leaveDays: leaveDays,
+// ====================================================================================================
+// 4.0: the profile. Totals, objectives, stamps, badges, the friends board, the globe, the swipe decks.
+// Everything is worked out from what a person already saved: flights, visited countries, the bucket list.
+//   flights   [{ date 'YYYY-MM-DD' ('2000-01-01' = not known), from_code, to_code, distance_km }]
+//   visited   ['IT', 'FR', ...] two-letter codes of flights/countries.js
+//   contOf    { IT: 'EU', ... } the continent of each code (AF, AS, EU, NA, OC, SA)
+//   apCountry { LHR: 'GB', ... } the country of each airport code
+// ====================================================================================================
+var NO_DATE = '2000-01-01', CONTINENTS = ['AF', 'AS', 'EU', 'NA', 'OC', 'SA'];
+var CONT_NAME = { AF: 'Africa', AS: 'Asia', EU: 'Europe', NA: 'North America', OC: 'Oceania', SA: 'South America' };
+var MONTH_NAME = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var ISO3 = {};
+('AF:AFG,AL:ALB,DZ:DZA,AD:AND,AO:AGO,AG:ATG,AR:ARG,AM:ARM,AU:AUS,AT:AUT,AZ:AZE,BS:BHS,BH:BHR,BD:BGD,BB:BRB,BY:BLR,BE:BEL,BZ:BLZ,BJ:BEN,BT:BTN,' +
+ 'BO:BOL,BA:BIH,BW:BWA,BR:BRA,BN:BRN,BG:BGR,BF:BFA,BI:BDI,CV:CPV,KH:KHM,CM:CMR,CA:CAN,CF:CAF,TD:TCD,CL:CHL,CN:CHN,CO:COL,KM:COM,CG:COG,CD:COD,' +
+ 'CR:CRI,CI:CIV,HR:HRV,CU:CUB,CY:CYP,CZ:CZE,DK:DNK,DJ:DJI,DM:DMA,DO:DOM,EC:ECU,EG:EGY,SV:SLV,GQ:GNQ,ER:ERI,EE:EST,SZ:SWZ,ET:ETH,FJ:FJI,FI:FIN,' +
+ 'FR:FRA,GA:GAB,GM:GMB,GE:GEO,DE:DEU,GH:GHA,GR:GRC,GD:GRD,GT:GTM,GN:GIN,GW:GNB,GY:GUY,HT:HTI,HN:HND,HU:HUN,IS:ISL,IN:IND,ID:IDN,IR:IRN,IQ:IRQ,' +
+ 'IE:IRL,IL:ISR,IT:ITA,JM:JAM,JP:JPN,JO:JOR,KZ:KAZ,KE:KEN,KI:KIR,KP:PRK,KR:KOR,KW:KWT,KG:KGZ,LA:LAO,LV:LVA,LB:LBN,LS:LSO,LR:LBR,LY:LBY,LI:LIE,' +
+ 'LT:LTU,LU:LUX,MG:MDG,MW:MWI,MY:MYS,MV:MDV,ML:MLI,MT:MLT,MH:MHL,MR:MRT,MU:MUS,MX:MEX,FM:FSM,MD:MDA,MC:MCO,MN:MNG,ME:MNE,MA:MAR,MZ:MOZ,MM:MMR,' +
+ 'NA:NAM,NR:NRU,NP:NPL,NL:NLD,NZ:NZL,NI:NIC,NE:NER,NG:NGA,MK:MKD,NO:NOR,OM:OMN,PK:PAK,PW:PLW,PA:PAN,PG:PNG,PY:PRY,PE:PER,PH:PHL,PL:POL,PT:PRT,' +
+ 'QA:QAT,RO:ROU,RU:RUS,RW:RWA,KN:KNA,LC:LCA,VC:VCT,WS:WSM,SM:SMR,ST:STP,SA:SAU,SN:SEN,RS:SRB,SC:SYC,SL:SLE,SG:SGP,SK:SVK,SI:SVN,SB:SLB,SO:SOM,' +
+ 'ZA:ZAF,SS:SSD,ES:ESP,LK:LKA,SD:SDN,SR:SUR,SE:SWE,CH:CHE,SY:SYR,TJ:TJK,TZ:TZA,TH:THA,TL:TLS,TG:TGO,TO:TON,TT:TTO,TN:TUN,TR:TUR,TM:TKM,TV:TUV,' +
+ 'UG:UGA,UA:UKR,AE:ARE,GB:GBR,US:USA,UY:URY,UZ:UZB,VU:VUT,VE:VEN,VN:VNM,YE:YEM,ZM:ZMB,ZW:ZWE,VA:VAT,PS:PSE').split(',').forEach(function (p) { ISO3[p.slice(0, 2)] = p.slice(3); });
+function iso3(cc) { return ISO3[cc] || String(cc || '').toUpperCase().slice(0, 3); }
+function isCode(c) { return typeof c === 'string' && /^[A-Z]{2}$/.test(c); }
+function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
+function uniqCodes(list) { var seen = {}, out = []; (list || []).forEach(function (c) { if (isCode(c) && !seen[c]) { seen[c] = 1; out.push(c); } }); return out.sort(); }
+// The choices a visitor made before signing up, laid over the account's: every code once, in order.
+function mergeCodes(a, b) { return uniqCodes((a || []).concat(b || [])); }
+function continentsOf(visited, contOf) { var seen = {}; uniqCodes(visited).forEach(function (c) { var k = (contOf || {})[c]; if (CONTINENTS.indexOf(k) >= 0) seen[k] = 1; }); return CONTINENTS.filter(function (k) { return seen[k]; }); }
+function flightYear(f) { var m = /^(\d{4})-\d{2}-\d{2}/.exec((f && f.date) || ''); return m && f.date.slice(0, 10) !== NO_DATE ? +m[1] : null; }
+function longestFlight(flights) { var best = null; (flights || []).forEach(function (f) { if (num(f.distance_km) > 0 && (!best || f.distance_km > best.distance_km)) best = f; }); return best; }
+function totals(flights, visited, contOf) {
+  var kmSum = 0; (flights || []).forEach(function (f) { kmSum += num(f.distance_km); });
+  return { countries: uniqCodes(visited).length, flights: (flights || []).length, km: Math.round(kmSum), continents: continentsOf(visited, contOf).length };
+}
+// Time in the air for a distance: about 800 km/h plus half an hour, as the flight log's statistics assume. Rounded to 5 minutes.
+function flightMinutes(kmFlown) { return kmFlown > 0 ? Math.round((kmFlown / 800 + 0.5) * 60 / 5) * 5 : 0; }
+function aboutFlight(kmFlown) { var m = flightMinutes(kmFlown); if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return 'about ' + (h ? h + 'h' : '') + (h && r ? ' ' : '') + (r || !h ? r + 'm' : ''); }
+
+// ---------- stamps: one per visited country, with the year of the first dated flight that touched it ----------
+function firstYears(flights, apCountry) {
+  var out = {};
+  (flights || []).forEach(function (f) { var y = flightYear(f); if (!y) return; [f.from_code, f.to_code].forEach(function (a) { var c = (apCountry || {})[a]; if (isCode(c) && (!out[c] || y < out[c])) out[c] = y; }); });
+  return out;
+}
+// A fixed tilt for each country, between -8 and 8 degrees: the same on every draw and on every device.
+function stampAngle(cc) { var h = 0, s = String(cc || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return (h % 17) - 8; }
+// Latest first; stamps with no year last; then by code.
+function stamps(visited, flights, apCountry) {
+  var years = firstYears(flights, apCountry);
+  return uniqCodes(visited).map(function (c) { return { cc: c, code: iso3(c), year: years[c] || null, angle: stampAngle(c) }; })
+    .sort(function (a, b) { return (b.year || 0) - (a.year || 0) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0); });
+}
+function badges(flights, visited, contOf) {
+  var n = uniqCodes(visited).length, conts = continentsOf(visited, contOf), lf = longestFlight(flights), fl = (flights || []).length;
+  var out = [10, 25, 50].map(function (k) { return { id: 'c' + k, label: k + ' countries', earned: n >= k, detail: n >= k ? '' : n + ' of ' + k }; });
+  CONTINENTS.forEach(function (k) { out.push({ id: 'cont-' + k, label: CONT_NAME[k], earned: conts.indexOf(k) >= 0, detail: '' }); });
+  out.push({ id: 'cont-all', label: 'Every continent', earned: conts.length === CONTINENTS.length, detail: conts.length + ' of ' + CONTINENTS.length });
+  out.push({ id: 'longest', label: 'Longest flight', earned: !!lf, detail: lf ? String(lf.from_code || '') + ' to ' + String(lf.to_code || '') + ', ' + Math.round(lf.distance_km).toLocaleString('en-GB') + ' km' : '' });
+  out.push({ id: 'f100', label: '100 flights', earned: fl >= 100, detail: fl >= 100 ? '' : fl + ' of 100' });
+  return out;
+}
+
+// ---------- objectives: up to five; progress is calculated, never typed ----------
+// { id, type: 'countries' | 'continents' | 'bucket' | 'flights' | 'km', target, by: 'YYYY-MM' (countries, optional), year (bucket) }
+var OBJ_MAX = { countries: 195, continents: 6, bucket: 200, flights: 100000, km: 100000000 };
+function cleanObjectives(list) {
+  var out = [], ids = {};
+  (Array.isArray(list) ? list : []).forEach(function (o) {
+    if (!o || typeof o !== 'object' || !OBJ_MAX[o.type] || out.length >= 5) return;
+    var t = Math.round(+o.target); if (!(t >= 1)) return; t = Math.min(t, OBJ_MAX[o.type]);
+    var id = typeof o.id === 'string' && /^[a-z0-9]{1,16}$/.test(o.id) && !ids[o.id] ? o.id : 'o' + (out.length + 1) + Math.abs(t % 97);
+    while (ids[id]) id += 'x';
+    ids[id] = 1;
+    var c = { id: id, type: o.type, target: t };
+    if (o.type === 'countries' && /^\d{4}-(0[1-9]|1[0-2])$/.test(o.by || '')) c.by = o.by;
+    if (o.type === 'bucket') { var y = Math.round(+o.year); c.year = y >= 2000 && y <= 2100 ? y : new Date().getFullYear(); }
+    out.push(c);
+  });
+  return out;
+}
+function objectiveLabel(o) {
+  var n = o.target.toLocaleString('en-GB');
+  if (o.type === 'countries') return n + (o.target === 1 ? ' country' : ' countries') + (o.by ? ' by ' + MONTH_NAME[+o.by.slice(5) - 1] + ' ' + o.by.slice(0, 4) : '');
+  if (o.type === 'continents') return o.target >= 6 ? 'Every continent' : n + (o.target === 1 ? ' continent' : ' continents');
+  if (o.type === 'bucket') return n + ' bucket list ' + (o.target === 1 ? 'entry' : 'entries') + ' in ' + o.year;
+  if (o.type === 'flights') return n + (o.target === 1 ? ' flight' : ' flights');
+  return n + ' km flown';
+}
+// d: { flights, visited, contOf, bucket }. A bucket list entry counts in the year it was ticked done (its doneOn date).
+function objectiveProgress(o, d) {
+  d = d || {};
+  var v = 0;
+  if (o.type === 'countries') v = uniqCodes(d.visited).length;
+  else if (o.type === 'continents') v = continentsOf(d.visited, d.contOf).length;
+  else if (o.type === 'bucket') v = (d.bucket || []).filter(function (x) { return x && x.done && String(x.doneOn || '').slice(0, 4) === String(o.year); }).length;
+  else if (o.type === 'flights') v = (d.flights || []).length;
+  else if (o.type === 'km') v = totals(d.flights, [], {}).km;
+  var frac = o.target > 0 ? Math.min(1, v / o.target) : 0;
+  return { value: v, target: o.target, fraction: frac, done: v >= o.target, label: objectiveLabel(o), text: v.toLocaleString('en-GB') + ' of ' + o.target.toLocaleString('en-GB') };
+}
+
+// ---------- the friends board: highest first; equal figures share a place; then by name ----------
+function rankBoard(rows, key) {
+  var list = (rows || []).map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.value = num(+r[key]); return c; });
+  list.sort(function (a, b) { return b.value - a.value || String(a.name || '').localeCompare(String(b.name || '')); });
+  list.forEach(function (r, i) { r.rank = i && list[i - 1].value === r.value ? list[i - 1].rank : i + 1; });
+  return list;
+}
+
+// ---------- "When to go": the coming three months first ----------
+function comingMonths(month) { return [month % 12, (month + 1) % 12, (month + 2) % 12]; }
+// entries: [{ id, best: 12 characters of 0 and 1, or '' when nothing is known }]. Each list is ordered by how soon the best month comes.
+function seasonSplit(entries, month) {
+  var soon = [], later = [], unknown = [];
+  (entries || []).forEach(function (e, i) { var w = monthsUntil(e.best, month); var row = { entry: e, wait: w, i: i }; (w < 0 ? unknown : w <= 2 ? soon : later).push(row); });
+  var by = function (a, b) { return a.wait - b.wait || a.i - b.i; };
+  return { soon: soon.sort(by).map(function (r) { return r.entry; }), later: later.sort(by).map(function (r) { return r.entry; }), unknown: unknown.map(function (r) { return r.entry; }) };
+}
+// The entry, not yet done, whose best month comes soonest. null when no entry has a known best month.
+function nextUp(entries, month) { var s = seasonSplit((entries || []).filter(function (e) { return e && !e.done; }), month); return s.soon[0] || s.later[0] || null; }
+
+// ---------- a year in review ----------
+function yearReview(flights, visited, apCountry, year) {
+  var mine = (flights || []).filter(function (f) { return flightYear(f) === year; }), first = firstYears(flights, apCountry), seen = {};
+  uniqCodes(visited).forEach(function (c) { seen[c] = 1; });
+  var fresh = Object.keys(first).filter(function (c) { return first[c] === year && seen[c]; }).sort(), lf = longestFlight(mine), t = totals(mine, [], {});
+  return { year: year, flights: mine.length, km: t.km, longest: lf, newCountries: fresh };
+}
+function reviewYears(flights) { var s = {}; (flights || []).forEach(function (f) { var y = flightYear(f); if (y) s[y] = 1; }); return Object.keys(s).map(Number).sort(function (a, b) { return b - a; }); }
+
+// ---------- swipe decks ----------
+// cards: [{ key, best }]; answered: { key: 'y' | 'n' }. The cards not yet answered, best soonest first, unknown season last.
+function swipeDeck(cards, answered, month) {
+  var left = (cards || []).filter(function (c) { return c && c.key && !(answered || {})[c.key]; });
+  var s = seasonSplit(left, month); return s.soon.concat(s.later, s.unknown);
+}
+// A trip's places against everyone's answers. answers: { personId: { placeId: 'y' | 'n' } }; people: the ids of everyone on the trip.
+// A match is a place every traveller wants; it needs at least two travellers.
+function tripSwipes(placeIds, people, answers) {
+  var wanted = {}, matches = [], left = {};
+  (people || []).forEach(function (p) { left[p] = 0; });
+  (placeIds || []).forEach(function (id) {
+    wanted[id] = (people || []).filter(function (p) { return ((answers || {})[p] || {})[id] === 'y'; });
+    (people || []).forEach(function (p) { if (!((answers || {})[p] || {})[id]) left[p]++; });
+    if ((people || []).length >= 2 && wanted[id].length === people.length) matches.push(id);
+  });
+  return { wanted: wanted, matches: matches, unanswered: left };
+}
+
+// ---------- the globe: an orthographic view of the Earth, centred on [lat0, lon0]. Radius 1; x to the east, y to the north ----------
+function ortho(lat, lon, lat0, lon0) {
+  var f = lat * RAD, f0 = lat0 * RAD, dl = (lon - lon0) * RAD;
+  return { x: Math.cos(f) * Math.sin(dl), y: Math.cos(f0) * Math.sin(f) - Math.sin(f0) * Math.cos(f) * Math.cos(dl), front: Math.sin(f0) * Math.sin(f) + Math.cos(f0) * Math.cos(f) * Math.cos(dl) >= 0 };
+}
+// A ring of [lon, lat] as [x, y] points. Points on the far side are moved to the edge of the disc, so a shape that
+// crosses the edge is cut along it. null when the whole ring is on the far side.
+function orthoRing(ring, lat0, lon0) {
+  var out = [], any = false;
+  for (var i = 0; i < (ring || []).length; i++) {
+    var p = ortho(ring[i][1], ring[i][0], lat0, lon0);
+    if (p.front) { any = true; out.push([p.x, p.y]); } else { var r = Math.sqrt(p.x * p.x + p.y * p.y) || 1; out.push([p.x / r, p.y / r]); }
+  }
+  return any ? out : null;
+}
+// Points along the great circle from a to b ([lat, lon] each), n steps: n + 1 points.
+function gcArc(a, b, n) {
+  var v = function (p) { var f = p[0] * RAD, l = p[1] * RAD; return [Math.cos(f) * Math.cos(l), Math.cos(f) * Math.sin(l), Math.sin(f)]; };
+  var p = v(a), q = v(b), dot = Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])), d = Math.acos(dot), out = [];
+  n = Math.max(1, Math.round(n) || 1);
+  if (d < 1e-6 || Math.PI - d < 1e-6) return [[a[0], a[1]], [b[0], b[1]]];
+  for (var i = 0; i <= n; i++) {
+    var t = i / n, A = Math.sin((1 - t) * d) / Math.sin(d), B = Math.sin(t * d) / Math.sin(d);
+    var x = A * p[0] + B * q[0], y = A * p[1] + B * q[1], z = A * p[2] + B * q[2];
+    out.push([Math.atan2(z, Math.sqrt(x * x + y * y)) / RAD, Math.atan2(y, x) / RAD]);
+  }
+  return out;
+}
+
+// ---------- limits: the size of a saved value, and of a person's files ----------
+var FILE_MAX = 8 * 1024 * 1024, FILES_MAX = 200 * 1024 * 1024, JSON_MAX = 200000;
+function fmtBytes(n) { n = num(n); return n >= 1048576 ? (Math.round(n / 104857.6) / 10) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' bytes'; }
+// '' when the file may be attached, or one plain sentence that says why not and what to do.
+function fileRefusal(size, used) {
+  if (size > FILE_MAX) return 'This file is ' + fmtBytes(size) + '. A file can be 8 MB at most: save a smaller copy and attach that.';
+  if (num(used) + size > FILES_MAX) return 'Your files would pass 200 MB (you use ' + fmtBytes(used) + '). Remove a ticket or document you no longer need, then try again.';
+  return '';
+}
+
+var api = { iso3: iso3, uniqCodes: uniqCodes, mergeCodes: mergeCodes, continentsOf: continentsOf, flightYear: flightYear, longestFlight: longestFlight, totals: totals, flightMinutes: flightMinutes, aboutFlight: aboutFlight, firstYears: firstYears, stampAngle: stampAngle, stamps: stamps, badges: badges, cleanObjectives: cleanObjectives, objectiveLabel: objectiveLabel, objectiveProgress: objectiveProgress, rankBoard: rankBoard, comingMonths: comingMonths, seasonSplit: seasonSplit, nextUp: nextUp, yearReview: yearReview, reviewYears: reviewYears, swipeDeck: swipeDeck, tripSwipes: tripSwipes, ortho: ortho, orthoRing: orthoRing, gcArc: gcArc, fmtBytes: fmtBytes, fileRefusal: fileRefusal, CONTINENTS: CONTINENTS, CONT_NAME: CONT_NAME, MONTH_NAME: MONTH_NAME, NO_DATE: NO_DATE, FILE_MAX: FILE_MAX, FILES_MAX: FILES_MAX, JSON_MAX: JSON_MAX,
+  parsePlaces: parsePlaces, bestMonths: bestMonths, topMonths: topMonths, monthsUntil: monthsUntil, inPolygon: inPolygon, shapeAt: shapeAt, parseIso: parseIso, toIso: toIso, addDays: addDays, diffDays: diffDays, isoWeekday: isoWeekday, todayIso: todayIso, mainMonth: mainMonth, leaveDays: leaveDays,
   fits: fits, fliesIn: fliesIn, monthRanges: monthRanges, isStale: isStale, km: km, pathLength: pathLength, shortestOrder: shortestOrder,
   timetable: timetable, hhmm: hhmm, minutesOf: minutesOf, sunTimes: sunTimes, clock: clock, validZone: validZone, zoneGuess: zoneGuess, dueDate: dueDate, dueLabel: dueLabel };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TCLib = api;

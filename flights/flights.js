@@ -72,6 +72,8 @@ function onAuth(s) {
 }
 function openAuth() { if (window.TCAccount) window.TCAccount.open('signin'); }
 function renderAcct() {
+  // 4.0: the Been / Next / Plan bar, and the tabs inside Been (the profile, this flight log). Drawn again whenever the sign-in changes.
+  if (window.TCNav) { window.TCNav.render({ current: 'been', signed: uid ? true : undefined }); $('beenTabs').hidden = !uid; if (uid) window.TCNav.subtabs($('beenTabs'), [{ id: 'profile', label: 'Profile', href: '../profile/' }, { id: 'flights', label: 'Flight log', href: './' }], 'flights'); }
   $('acct').innerHTML = !sb ? '' : uid ? `<span>● Signed in · ${esc(email)}</span><span class="linkrow"><button class="btn sm" id="acctMe">Account</button><button class="btn sm" id="acctOut">Sign out</button></span>` : '<span>Your flight log is kept under your account.</span><button class="btn sm" id="acctIn">Sign in</button>';
   if ($('acctIn')) $('acctIn').onclick = openAuth;
   if ($('acctMe')) $('acctMe').onclick = () => window.TCAccount && window.TCAccount.open('account');

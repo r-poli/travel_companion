@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.hcaptcha.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://services.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com https://*.hcaptcha.com; style-src 'self' 'unsafe-inline' https://*.hcaptcha.com; font-src 'self'; img-src 'self' data: blob: https://services.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.hcaptcha.com; frame-src https://challenges.cloudflare.com https://*.hcaptcha.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'">
 <script src="version.js"></script>
 <script src="theme.js"></script>
 <style>img{max-width:100%}[hidden]{display:none!important}</style>
+<link rel="stylesheet" href="tc.css">
 <title>Travel Companion</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#EDF1F5">
+<meta name="theme-color" content="#0E1B2E">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
 <style>
 /* Layout: masthead with two tabs. "BA routes" is a control strip plus a ranked list of rows that expand in place; "World map" is the Trip Compass country map. */
 :root{
@@ -33,36 +34,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .mast .wrap{padding-block:26px 0}
 .mast h1{font:600 clamp(2rem,6vw,3.1rem)/1 var(--display);letter-spacing:.02em;text-transform:uppercase;margin:0;text-wrap:balance}
-.lede{color:var(--muted);max-width:64ch;margin:.5rem 0 0}
-.tabs{display:flex;gap:4px;margin-top:14px}
-.tabs button{font:500 .95rem var(--body);padding:.55rem .9rem;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);cursor:pointer}
-.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
-/* Ribbon: Explore | Plan | Guides, and the home screen with the same three choices */
-.tabs a{font:500 .95rem var(--body);padding:.55rem .9rem;border-bottom:3px solid transparent;color:var(--muted);text-decoration:none}
-.tabs a:hover,.tabs button:hover{color:var(--ink)}
 .mast h1 a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:.3em}
 .mast h1 .logo{height:1em;width:1em;border-radius:22%;flex:none}
-.homecards{display:grid;gap:10px;max-width:640px}
-.homecard{display:block;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:8px;padding:16px 18px;color:var(--ink);text-decoration:none}
-.homecard b{display:block;font:600 1.6rem/1.1 var(--display);letter-spacing:.03em;text-transform:uppercase}
-.homecard span{display:block;color:var(--muted);margin-top:4px}
-.homecard:hover{border-color:var(--ink)}
 /* One colour per section: Explore green, Plan blue, Guides red */
 :root{--explore:#1F7A4D;--explore-soft:#DDF0E4;--plan:#0A6C94;--plan-soft:#DCEEF6;--guides:#B33A2A}
 body[data-view="map"]{--accent:var(--explore);--accent-soft:var(--explore-soft)}
 body[data-view="routes"]{--accent:var(--plan);--accent-soft:var(--plan-soft)}
-#tab-map[aria-selected="true"]{border-bottom-color:var(--explore)}
-#tab-routes[aria-selected="true"]{border-bottom-color:var(--plan)}
-.tabs a:hover{border-bottom-color:var(--guides)}
-.homecard[href="#map"]{border-left-color:var(--explore)}
-.homecard[href="#routes"]{border-left-color:var(--plan)}
-#home-guides{border-left-color:var(--guides)}
-#home-flights{border-left-color:#C2610C}
-#home-private{margin-top:18px;max-width:640px}
-#h-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#h-form input{font:inherit;padding:.5rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
-#h-msg{flex-basis:100%;margin:0;color:var(--muted);font-size:.9rem}
-#tab-flights:hover{border-bottom-color:#C2610C}
 .ver{margin:14px 0 0;font-size:.75rem;color:var(--muted)}
 
 .controls{background:var(--bg);border-block:1px solid var(--line)}
@@ -144,23 +121,7 @@ main .wrap{padding-block:14px 40px}
 .wxkey{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:.74rem;color:var(--muted)}
 /* One set of names for the colours on every page (BACKLOG T-3): the names Guides and Flights use also work here. */
 :root{--fg:var(--ink);--card:var(--surface)}
-/* On a phone, a signed-in person moves between the sections with a bar at the bottom, in thumb reach (the same on Guides and Flights). */
-@media (max-width:640px){
-  body.signed .mast .tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;gap:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--navy);border-top:1px solid rgba(255,255,255,.16);padding:0 0 env(safe-area-inset-bottom,0px)}
-  body.signed .mast .tabs button,body.signed .mast .tabs a{display:flex;align-items:center;justify-content:center;min-height:52px;padding:.4rem .2rem;border-bottom:0;border-top:3px solid transparent;text-align:center}
-  body.signed .mast .tabs button[aria-selected="true"]{border-top-color:var(--accent)}
-  body.signed{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
-}
-/* The first minutes: shown on the home page until the person has put something on a list, or hides it */
-.welcome{max-width:640px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:8px;padding:14px 18px;margin-bottom:12px}
-.welcome h2{font:600 1.3rem/1.15 var(--display);letter-spacing:.03em;text-transform:uppercase;margin:0 0 8px}
-.welcome ol{margin:0;padding-left:1.3rem;display:flex;flex-direction:column;gap:10px}
-.welcome li span{display:block;color:var(--muted);font-size:.88rem;margin-top:2px}
-.welcome .btn{min-height:44px}
-.welcome .x{font:500 .84rem var(--body);border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline;padding:10px 0 0}
 /* Explore, My list */
-.extabs{margin:14px 0 2px}
-.extabs button{min-height:40px;padding:.45rem 1rem}
 #mylist{padding:6px 0 30px}
 #ml-mapwrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
 #ml-map{height:clamp(220px,42vh,460px);background:var(--surface)}
@@ -388,27 +349,15 @@ body.places #view-routes > .controls:not(#pl-controls), body.places #view-routes
 <style>
 /* ======================= version 2 =======================
    Look: an airport board. A navy band carries the name and the sections; the rest stays quiet. */
-:root{--navy:#0E1B2E;--navy-ink:#F2F5F9;--navy-muted:#A9B6C6;--signal:#E0A233;--amber:#9A5B00;--bad:#B3261E}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;
+:root{--navy:#0E1B2E;--navy-ink:#F2F5F9;--navy-muted:#A9B6C6;--signal:#E0A233;--amber:#9A5B00;--bad:#B3261E;--signal-ink:#3A2600;--link:#0A6C94;--chip:#E4E9EE;--globe:#132540;--globe-line:#22344F}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;--link:#5BB8E0;--chip:#1E2C3E;--globe:#0F1B2C;--globe-line:#223348;
   --explore:#3DB37C;--explore-soft:#12301F;--plan:#3FA9D6;--plan-soft:#14303F;--guides:#E2604F}
-@media (prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#0C1522;--surface:#152233;--ink:#E7EDF4;--muted:#93A3B8;--line:#27384D;--accent-ink:#06121C;--wish:#F0C36A;--wish-soft:#3A2F17;--seen:#93A3B8;--seen-soft:#1E2C3E;--navy:#0A121D;--amber:#F0C36A;--bad:#F0705F;--link:#5BB8E0;--chip:#1E2C3E;--globe:#0F1B2C;--globe-line:#223348;
   --explore:#3DB37C;--explore-soft:#12301F;--plan:#3FA9D6;--plan-soft:#14303F;--guides:#E2604F}}
 body::before{background:var(--navy)}
 .mast{background:var(--navy);color:var(--navy-ink)}
 .mast .wrap{padding-block:16px 0}
 .mast h1{font-size:clamp(1.6rem,5vw,2.3rem)}
-.mast .lede{color:var(--navy-muted);font-size:.9rem;margin:.35rem 0 0}
-.mast .tabs{margin-top:12px;gap:2px}
-.mast .tabs button,.mast .tabs a{color:var(--navy-muted);padding:.6rem .95rem}
-.mast .tabs button[aria-selected="true"],.mast .tabs a:hover,.mast .tabs button:hover{color:#fff}
-#tab-map[aria-selected="true"]{border-bottom-color:#4CC38A}
-#tab-routes[aria-selected="true"]{border-bottom-color:#4DB5DE}
-.tabs a#tab-guides:hover{border-bottom-color:#F0705F}
-.tabs a#tab-flights:hover{border-bottom-color:#F2A35E}
-main#view-home .wrap{padding-top:18px}
-.homecards{grid-template-columns:repeat(auto-fit,minmax(260px,1fr));max-width:none;gap:12px}
-.homecard{border-radius:10px;padding:18px 20px;border-left-width:6px}
-.homecard b{font-size:1.9rem}
 .row{border-radius:10px}
 .row[open]{border-color:var(--accent)}
 .btn{min-height:36px;display:inline-flex;align-items:center}
@@ -462,9 +411,6 @@ main#view-home .wrap{padding-top:18px}
 .morewrap{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;padding-top:8px}
 @media (min-width:760px){#f-more>summary{display:none}.morewrap{padding-top:0}}
 @media (max-width:759px){
-  .mast .lede{display:none}
-  .mast .tabs{overflow-x:auto;scrollbar-width:none}
-  body.signed .mast .wrap{padding-bottom:10px}   /* the same height as the bar on Guides and Log: the tabs are at the foot of the screen */
   .controls .wrap,.morewrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 12px;align-items:end}
   .controls .wrap>.field,#f-more,.morewrap .check{grid-column:1/-1}
   .field select,.field input[type="search"],.field input[type="date"]{width:100%;min-width:0}
@@ -479,8 +425,7 @@ main#view-home .wrap{padding-top:18px}
   .ownerbar .acts{flex:none;display:flex;gap:6px;align-items:center}
   .ownerbar .btn{min-height:36px;padding:.3rem .7rem}
 }
-#accountbtn,#home-account,#home-out,#home-acct a{font:500 .76rem var(--body);border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline}
-#home-acct{margin-top:16px}
+#accountbtn{font:500 .76rem var(--body);border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline}
 .shbox{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
 .shbox h4,.shhead{margin:0;font:600 1.05rem/1.2 var(--display);letter-spacing:.03em;text-transform:uppercase;color:var(--ink)}
 .shhead{margin-top:6px}
@@ -494,47 +439,57 @@ main#view-home .wrap{padding-top:18px}
 .blist input{width:18px;height:18px;flex:none}
 .blist small{color:var(--muted)}
 .blist li.done b{text-decoration:line-through;font-weight:400;color:var(--muted)}
-.homecard{border-left:1px solid var(--line);box-shadow:inset 6px 0 0 var(--hc,var(--accent));padding-left:26px}
-.homecard[href="#map"]{--hc:var(--explore);border-left-color:var(--line)}
-.homecard[href="#routes"]{--hc:var(--plan);border-left-color:var(--line)}
-#home-guides{--hc:var(--guides);border-left-color:var(--line)}
-#home-flights{--hc:#C2610C;border-left-color:var(--line)}
+/* ======================= version 4 =======================
+   The Been / Next / Plan bar is drawn by nav.js; the shared look is in tc.css. Only what this page alone needs is here. */
+.mast .wrap{padding-bottom:12px}
+@media (min-width:760px){.mast .wrap{padding-bottom:0}.mast .tc-topnav{margin:10px 0 0}}
+/* this page has several .wrap blocks, so the room for the bar goes on the body, not on each of them */
+body.has-tc-tabbar .wrap{padding-bottom:0}
+body.has-tc-tabbar .mast .wrap{padding-bottom:12px}
+body.has-tc-tabbar main .wrap{padding-bottom:40px}
+body.has-tc-tabbar .controls .wrap{padding-bottom:10px}
+body.has-tc-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+@media (min-width:760px){body.has-tc-tabbar{padding-bottom:0}body.has-tc-tabbar .mast .wrap{padding-bottom:0}}
+/* the tabs inside Next (drawn by TCNav.subtabs): the pill look Guides and the flight log get from their stylesheet */
+#next-tabwrap{padding-top:12px}
+.tabs.tc-subtabs{display:flex;margin:0}
+.tc-subtabs .tab{display:inline-flex;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;font:600 14px var(--body)}
+.tc-subtabs .tab:hover{border-color:var(--ink)}
+.tc-subtabs .tab:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#next-foot{padding-block:0 30px}
+#mylist>#ml-mapwrap{margin-top:12px}
+#ml-list{gap:0}
+#ml-list .mlh{margin:18px 0 8px}
+#ml-list .mlsub{margin:-4px 0 8px;color:var(--muted);font-size:.86rem}
+#ml-home a{color:var(--link)}
+.mlboth{margin:6px 0 0;font-size:.86rem;font-weight:600;color:var(--explore)}
 </style>
 </head>
 <body>
 <header class="mast"><div class="wrap">
   <h1><a href="#home"><img class="logo" src="logo.png" alt="">Travel Companion</a></h1>
-  <p class="lede" id="lede">Find where is good to go and when, plan the trip from London, keep a guide for every journey and log every flight.</p>
-  <nav class="tabs" role="tablist" aria-label="Sections">
-    <button type="button" role="tab" id="tab-map" data-view="map" aria-selected="false">Explore</button>
-    <button type="button" role="tab" id="tab-routes" data-view="routes" aria-selected="false">Plan</button>
-    <a id="tab-guides" href="guide/" hidden>Guides</a>
-    <a id="tab-flights" href="flights/" hidden>Flights</a>
-  </nav>
+  <div data-tc-topnav></div>
 </div></header>
+<div class="wrap" id="next-tabwrap" hidden><nav id="next-tabs" aria-label="In Next"></nav></div>
 
 <main id="view-home" hidden><div class="wrap">
-  <section class="welcome" id="welcome" hidden aria-labelledby="wl-h">
-    <h2 id="wl-h">Welcome. Three things to start with</h2>
-    <ol>
-      <li><button type="button" class="btn ghost" id="wl-name">Choose your name and colour</button><span>What other people see when you share something.</span></li>
-      <li><a class="btn ghost" href="#map" id="wl-list">Put the first places on your bucket list</a><span>The app shows when to go, how safe it is and how far.</span></li>
-      <li><a class="btn ghost" href="guide/?new=1">Plan a trip</a><span>Or look around first: the four sections are below.</span></li>
-    </ol>
-    <button type="button" class="x" id="wl-hide">Hide this</button>
+  <section class="tc-front" id="front" hidden aria-labelledby="front-h">
+    <p class="tc-front-pitch" id="front-h">Track where you&rsquo;ve been, decide where to go next, and plan it.</p>
+    <h2 class="tc-h">Tap the countries you have been to</h2>
+    <div id="front-map"></div>
+    <div class="tc-front-keep" id="home-private" hidden>
+      <p class="tc-front-note" id="home-note"></p>
+      <p class="tc-front-note">Nothing is saved until you create an account. Until then your ticks stay on this device.</p>
+      <p class="tc-front-acts"><button type="button" class="tc-front-main" id="h-new">Keep this: create a free account</button><button type="button" class="tc-textbtn" id="h-open">Sign in</button></p>
+    </div>
+    <ul class="tc-front-proofs">
+      <li><b>When to go</b><span>Your bucket list, with the places at their best in the coming months first.</span></li>
+      <li><b>A guide that works offline</b><span>Day plan, map, bookings and tickets, with no connection.</span></li>
+      <li><b>Private and free</b><span>No ads and no tracking. Only you and the friends you add see your profile.</span></li>
+    </ul>
+    <p class="tc-front-foot"><a href="privacy.html">Privacy note</a></p>
   </section>
-  <div class="homecards">
-  <a class="homecard" href="#map"><b>Explore</b><span id="home-explore">See which countries are at their best in each month.</span></a>
-  <a class="homecard" href="#routes"><b>Plan</b><span>Rank the non-stop destinations for a month and keep a wishlist.</span></a>
-  <a class="homecard" id="home-guides" href="guide/" hidden><b>Guides</b><span>Day-by-day itinerary, maps and bookings for a trip.</span></a>
-  <a class="homecard" id="home-flights" href="flights/" hidden><b>Flights</b><span>Your flight log: every flight on a map, with distance, time in the air and CO₂.</span></a>
-</div>
-  <p class="ownerbar" id="home-acct" hidden><span>Signed in as <b id="home-name"></b></span><span class="acts"><button type="button" id="home-account">Account</button><button type="button" id="home-out">Sign out</button><a href="privacy.html">Privacy note</a></span></p>
-  <div id="home-private" hidden>
-    <p class="lede" id="home-note">Planning, trip guides and the flight log are kept under your own account.</p>
-    <p class="mrow"><button type="button" class="btn" id="h-open">Sign in</button><button type="button" class="btn ghost" id="h-new">Create an account</button></p>
-    <p class="ver plain"><a href="privacy.html">Privacy note</a></p>
-  </div>
+  <p class="tc-front-go" id="home-go" hidden><a href="profile/">Open your profile</a></p>
   <p class="ver">Version</p></div></main>
 
 <div id="view-routes">
@@ -586,11 +541,6 @@ main#view-home .wrap{padding-top:18px}
   <p class="summary" id="summary"></p>
   <p class="summary" id="wanted" hidden></p>
   <p class="fresh" id="fresh"></p>
-  <details class="friends" id="friends" hidden>
-    <summary id="fr-sum">Sharing</summary>
-    <div class="inner" id="share-body"></div>
-  </details>
-  <p class="sync" id="sync"></p>
   <details class="friends manage" id="mg-routes" hidden>
     <summary>Manage destinations</summary>
     <div class="inner" id="mg-routes-body"></div>
@@ -605,7 +555,7 @@ main#view-home .wrap{padding-top:18px}
     <ul>
       <li><b>Routes.</b> 200 destinations with non-stop flights from Heathrow, Gatwick or London City, taken from FlightConnections' British Airways route list in November 2026. Seasonal routes are included, so check the route runs in your month. The airports shown are the London airports with a non-stop flight on that route; BA may not fly from every one of them.</li>
       <li><b>Flight time.</b> Estimated from great-circle distance out of Heathrow, averaged across both directions. Expect about 20 minutes either way.</li>
-      <li><b>Taxes and fees.</b> A per-person estimate for an economy return: UK Air Passenger Duty at 2026/27 rates (£8 domestic, £15 short-haul, £102 or £106 long-haul) plus typical airport charges at both ends. The staff fare itself is not included.</li>
+      <li><b>Taxes and fees.</b> A per-person estimate for an economy return: UK Air Passenger Duty at the rates of the year the figure was entered, plus typical airport charges at both ends. The staff fare itself is not included.</li>
       <li><b>Stay.</b> A rough typical nightly price for a well-rated whole-place Airbnb for two, outside peak weeks. Prices swing a lot by season.</li>
       <li><b>Beauty.</b> An editorial score out of 10 for scenery, architecture and overall pull, including what is within easy reach of the airport.</li>
       <li><b>Weather.</b> Each month is rated from 1 to 5 for the trip the place is best for, so a ski or northern-lights base scores high in winter.</li>
@@ -617,23 +567,13 @@ main#view-home .wrap{padding-top:18px}
       <li><b>Country snapshot.</b> The tourism score, safety and cost level come from the World map tab's country data. The tourism score is measured for one reference city per country, so it carries less weight than the destination's own weather rating.</li>
     </ul>
   </details>
-  <div class="ownerbar foot" id="ownerbar" hidden><span>Signed in as <b id="own-name"></b></span><span class="acts"><button type="button" id="accountbtn">Account</button><button type="button" id="signout" hidden>Sign out</button><button type="button" class="btn" id="sharebtn" hidden>Sharing</button></span></div>
 </div></main>
 </div>
 
 <div id="view-map" hidden><div class="wrap">
-<div class="seg extabs" id="ex-tabs" role="group" aria-label="Explore" hidden>
-  <button type="button" data-v="list">My bucket list</button><button type="button" data-v="month">Explore by month</button>
-</div>
 <div id="mylist" hidden>
-  <h2 class="mlh">On the map</h2>
-  <div id="ml-mapwrap"><div id="ml-map" role="img" aria-label="World map: the countries on your list are filled in"></div></div>
-  <div id="ml-whenwrap" hidden>
-    <h2 class="mlh">When to go</h2>
-    <div id="ml-when"></div>
-    <p class="mlnote">A filled square is a good month. Read down a column to see where you could go in that month.</p>
-  </div>
-  <h2 class="mlh">My list</h2>
+  <h2 class="mlh" id="ml-title">When to go</h2>
+  <div id="ml-mapwrap"><div id="ml-map" role="img" aria-label="World map: the countries on your bucket list are filled in"></div></div>
   <div class="mlbar"><button type="button" class="btn" id="ml-new">Add new destination</button>
     <label class="field" id="ml-sortwrap" hidden><span>Order</span><select id="ml-sort">
     <option value="soon">Best soon first</option><option value="safety">Safest first</option><option value="cost">Cheapest first</option><option value="far">Nearest first</option></select></label></div>
@@ -659,10 +599,17 @@ main#view-home .wrap{padding-top:18px}
     <p class="wide mlnote">Or drop a pin on the map for each stop, then give it a name: up to twenty, in any countries.</p>
     <p class="wide mlnote" id="ml-pinnote"></p>
   </form>
-  <ul id="ml-list"></ul>
+  <p class="mlnote" id="ml-home" hidden><a href="profile/">Set your home city</a></p>
+  <div id="ml-list"></div>
+  <div id="ml-whenwrap" hidden>
+    <h2 class="mlh">The year at a glance</h2>
+    <div id="ml-when"></div>
+    <p class="mlnote">A filled square is a good month. Read down a column to see where you could go in that month.</p>
+  </div>
   <div id="ml-shared"></div>
-  <p class="mlnote">Best months, safety and cost are per country, measured at its main city; for a city from the list they are the city&rsquo;s own months. Flight time is an estimate from London.</p>
+  <p class="mlnote">Best months, safety and cost are per country, measured at its main city; for a city from the list they are the city&rsquo;s own months. <span id="ml-farnote"></span></p>
 </div>
+<div id="swipe" hidden></div>
 <div id="app">
   <p class="tagline" id="subtitle">Tourism scores for 160 countries from weather and culture &amp; nature. Narrow the map with filters for safety, flight time and cost level.</p>
 
@@ -682,7 +629,7 @@ main#view-home .wrap{padding-top:18px}
     <div id="filtersToggle">
       <button type="button" id="filtersBtn">Filters</button>
       <div id="filtersPanel">
-        <label class="fp-origin">Flying from <select id="filterDistanceOrigin"></select></label>
+        <label class="fp-origin">Flying from <select id="filterDistanceOrigin"><option value="">Choose a country</option></select></label>
         <label><input type="checkbox" id="filterDistanceOn"> Max flight time <input type="number" id="filterDistanceHours" min="0" step="1" value="6" style="width:56px;"> hours</label>
         <label><input type="checkbox" id="filterCostOn"> Cost level up to
           <select id="filterCostMax">
@@ -710,7 +657,7 @@ main#view-home .wrap{padding-top:18px}
     <div id="mapwrap">
       <div id="map"></div>
     </div>
-    <div id="infoPanel"><p class="ip-placeholder">Hover a country to see its scores, safety, cost level and flight time.</p></div>
+    <div id="infoPanel"><p class="ip-placeholder">Hover a country to see its scores, safety and cost level.</p></div>
   </div>
 
   <div id="legend"></div>
@@ -718,6 +665,15 @@ main#view-home .wrap{padding-top:18px}
   <footer id="sourcesFooter"></footer>
 </div>
 </div></div>
+<div class="wrap" id="next-foot" hidden>
+  <details class="friends" id="friends" hidden>
+    <summary id="fr-sum">Sharing</summary>
+    <div class="inner" id="share-body"></div>
+  </details>
+  <p class="sync" id="sync"></p>
+  <div class="ownerbar foot" id="ownerbar" hidden><span>Signed in as <b id="own-name"></b></span><span class="acts"><button type="button" id="accountbtn">Account</button><button type="button" id="signout" hidden>Sign out</button><button type="button" class="btn" id="sharebtn" hidden>Sharing</button></span></div>
+  <p class="ver">Version</p>
+</div>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="data/world.js"></script>
 <script src="world.js"></script>
@@ -728,7 +684,12 @@ main#view-home .wrap{padding-top:18px}
 <script src="config.js"></script>
 <script src="account.js"></script>
 <script src="data/destinations.js"></script>
+<script src="flights/countries.js"></script>
+<script src="nav.js" data-root="./"></script>
+<script src="tapmap.js"></script>
+<script src="visitor.js"></script>
 <script src="plan.js"></script>
+<script src="swipe.js"></script>
 <script src="mylist.js"></script>
 </body>
 </html>
